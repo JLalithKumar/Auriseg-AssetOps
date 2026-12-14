@@ -90,3 +90,5 @@ See the [schema and ER diagram](docs/DATABASE.md) and [Phase 3 walkthrough](docs
 [Phase 8 React walkthrough](docs/08-frontend.md) includes the employee browser test and desktop and mobile screenshots.
 
 [Phase 10 integration review](docs/10-integration.md) maps requirements to tests, screenshots and instructions for desktop and mobile verification.
+
+[Interface walkthrough](docs/16-interface.md) covers asset lookup, the ticket tracker, and the optional Three.js scene on the sign-in page.
