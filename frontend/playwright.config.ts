@@ -6,7 +6,7 @@ export default defineConfig({
   timeout: 60000,
   use: {
     viewport: process.env.MOBILE_TEST ? { width: 360, height: 780 } : { width: 1366, height: 920 },
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: 'http://127.0.0.1:' + Number(process.env.ASSETOPS_TEST_PORT || 5173),
     channel: process.env.PW_CHANNEL || 'chrome',
   },
 })

@@ -11,13 +11,21 @@ import { Assets, AssetDetail, Tickets, Account, TicketDetail } from './features/
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } })
 const sessionKey = ['session']
+const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('assetops-session') : null
 const roles = { EMPLOYEE: 'Employee', ADMIN: 'Administrator', TECHNICIAN: 'IT technician' }
 function session(user: Profile | null) {
-  client.removeQueries({ predicate: q => q.queryKey[0] !== 'session' })
+  void client.cancelQueries({ queryKey: sessionKey })
   client.setQueryData(sessionKey, user)
+  changes?.postMessage('changed')
 }
 
 function Workspace({ user }: { user: Profile }) {
+  // Give each authenticated identity an independent cache, including in-flight mutations.
+  const [cache] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+  return <QueryClientProvider client={cache}><WorkspaceContent user={user} /></QueryClientProvider>
+}
+
+function WorkspaceContent({ user }: { user: Profile }) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<Error>()
   async function logout() {
@@ -57,7 +65,7 @@ function Workspace({ user }: { user: Profile }) {
         <Route path="/tickets/:id" element={<TicketDetail role={user.role} />} />
         {!tech && <Route path="/assets" element={<Assets admin={admin} />} />}
         {!tech && <Route path="/assets/:id" element={<AssetDetail employee={user.role === 'EMPLOYEE'} />} />}
-        <Route path="/profile" element={<Account user={user} onSave={u => client.setQueryData(sessionKey, u)} />} />
+        <Route path="/profile" element={<Account user={user} onSave={u => client.setQueryData<Profile | null>(sessionKey, old => old?.id === u.id ? u : old)} />} />
         {['/', '/login', '/register'].map(path => <Route key={path} path={path} element={<Navigate replace to="/dashboard" />} />)}
         <Route path="*" element={<div><h1>Page unavailable</h1><Link to="/tickets">Return to tickets</Link></div>} />
       </Routes>
@@ -71,7 +79,16 @@ function Gate() {
   useEffect(() => {
     const end = () => session(null)
     window.addEventListener('session-ended', end)
-    return () => window.removeEventListener('session-ended', end)
+    const recheck = () => {
+      void client.cancelQueries({ queryKey: sessionKey })
+      client.setQueryData(sessionKey, null)
+      void client.invalidateQueries({ queryKey: sessionKey })
+    }
+    changes?.addEventListener('message', recheck)
+    return () => {
+      window.removeEventListener('session-ended', end)
+      changes?.removeEventListener('message', recheck)
+    }
   }, [])
   if (auth.isPending) return <Loading />
   if (auth.isError) return <div className="state"><Failure error={auth.error} retry={() => auth.refetch()} /></div>

@@ -20,7 +20,7 @@ test('admin inventory CRUD and employee to technician handoff', async ({ browser
   const key = randomUUID()
   const pages: Page[] = []
   async function login(alias: string, heading: string) {
-    const page = await browser.newPage({baseURL:'http://127.0.0.1:5173',viewport:process.env.MOBILE_TEST ? {width:360,height:780} : {width:1430,height:990}})
+    const page = await browser.newPage({baseURL:'http://127.0.0.1:' + Number(process.env.ASSETOPS_TEST_PORT || 5173),viewport:process.env.MOBILE_TEST ? {width:360,height:780} : {width:1430,height:990}})
     page.setDefaultTimeout(12000)
     pages.push(page)
     await page.goto('/login')

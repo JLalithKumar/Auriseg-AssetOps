@@ -27,6 +27,8 @@ class SessionHttpTests {
         try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
             var handler = HttpResponse.BodyHandlers.ofString();
             var csrf = client.send(HttpRequest.newBuilder(base.resolve("csrf")).build(), handler);
+            String cookie = csrf.headers().firstValue("Set-Cookie").orElseThrow();
+            assertThat(cookie).contains("ASSETOPS_SESSION=", "HttpOnly", "SameSite=Lax");
             String token = JsonPath.read(csrf.body(), "$.data.token");
             String before = cookies.getCookieStore().getCookies().getFirst().getValue();
             var login = HttpRequest.newBuilder(base.resolve("login"))
@@ -36,7 +38,18 @@ class SessionHttpTests {
             assertThat(client.send(login, handler).statusCode()).isEqualTo(204);
             assertThat(cookies.getCookieStore().getCookies().getFirst().getValue()).isNotEqualTo(before);
             var me = HttpRequest.newBuilder(base.resolve("me")).build();
+            var profile = client.send(me, handler);
+            assertThat(profile.statusCode()).isEqualTo(200);
+            assertThat(profile.body()).doesNotContain("passwordHash", password);
+            assertThat(profile.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+
+            var logout = HttpRequest.newBuilder(base.resolve("logout")).POST(HttpRequest.BodyPublishers.noBody());
+            assertThat(client.send(logout.build(), handler).statusCode()).isEqualTo(403);
             assertThat(client.send(me, handler).statusCode()).isEqualTo(200);
+            var renewed = client.send(HttpRequest.newBuilder(base.resolve("csrf")).build(), handler);
+            String current = JsonPath.read(renewed.body(), "$.data.token");
+            assertThat(client.send(logout.header("X-CSRF-TOKEN", current).build(), handler).statusCode()).isEqualTo(204);
+            assertThat(client.send(me, handler).statusCode()).isEqualTo(401);
         } finally {
             users.deleteById(account.getId());
         }
