@@ -1,6 +1,6 @@
 # AssetOps
 
-Local development checkpoint for the Auriseg IT asset and maintenance platform. The service health check and versioned PostgreSQL schema are implemented. Session authentication and profile APIs are available. Business screens and inventory and ticket APIs are pending.
+Local development checkpoint for the Auriseg IT asset and maintenance platform. The service health check and versioned PostgreSQL schema are implemented. Session authentication and profile APIs are available. Inventory and category APIs support search, filtering and administration. Business screens and ticket APIs are pending.
 
 ## Windows quick start
 
@@ -36,3 +36,5 @@ See the [schema and ER diagram](docs/DATABASE.md) and [Phase 3 walkthrough](docs
 [Phase 4 backend guide](docs/04-backend.md) covers JPA mappings, repository queries, DTOs and MVC error handling.
 
 [Phase 5 authentication API and learning guide](docs/05-authentication.md) includes the session, CSRF and profile request sequence.
+
+[Phase 6 inventory API and learning guide](docs/06-inventory.md) includes CRUD examples, role permissions, pagination and filters.

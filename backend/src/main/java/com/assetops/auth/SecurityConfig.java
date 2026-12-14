@@ -39,6 +39,9 @@ class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/technician/**").hasRole("TECHNICIAN")
                         .requestMatchers("/api/v1/employee/**").hasRole("EMPLOYEE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/assets/**", "/api/v1/categories/**")
+                            .hasAnyRole("ADMIN", "EMPLOYEE")
+                        .requestMatchers("/api/v1/assets/**", "/api/v1/categories/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((req, res, ex) -> problem(res, 401, "Login required"))

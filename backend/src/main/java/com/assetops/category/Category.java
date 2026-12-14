@@ -16,6 +16,10 @@ public class Category {
     protected Category() {}
 
     public Category(String name, String description) {
+        update(name, description);
+    }
+
+    void update(String name, String description) {
         this.name = name;
         this.description = description;
     }

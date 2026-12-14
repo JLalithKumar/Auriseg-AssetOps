@@ -29,6 +29,10 @@ public class Asset {
     protected Asset() {}
 
     public Asset(Category category, String name, String serialNumber, AssetStatus status, String location) {
+        update(category, name, serialNumber, status, location);
+    }
+
+    void update(Category category, String name, String serialNumber, AssetStatus status, String location) {
         this.category = category;
         this.name = name;
         this.serialNumber = serialNumber;
