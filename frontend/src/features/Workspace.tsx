@@ -3,9 +3,10 @@ import { TicketActions } from './Management'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Check, Inbox, Laptop, Router, Server, Plus, Monitor, Search, Ticket } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Inbox, Laptop, Router, Server, Plus, Monitor, Search, ChevronDown, ChevronRight, CircleDot, Flag, Tags, RefreshCw, X } from 'lucide-react'
 import { api, type Page, type Profile } from '../lib/api'
 import { Failure, Field, Loading } from '../ui'
+import './collections.css'
 
 export type Asset = { categoryId: number; id: number; name: string; categoryName: string; location: string; serialNumber: string; status: string }
 export type Row = { version: number; reporter: { name: string }; serialNumber: string; id: number; title: string; assetName: string; status: string; priority: string; updatedAt: string }
@@ -16,6 +17,22 @@ export type Detail = { location: string;
 
 export function Status({ value }: { value: string }) {
   return <span className={'badge ' + value}>{value.toLowerCase().replaceAll('_', ' ')}</span>
+}
+
+const icons = { priority: Flag, status: CircleDot, category: Tags }
+const updated = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+
+function Filter({ kind, value, onChange, children }: {
+  kind: keyof typeof icons; value: string; onChange: (value: string) => void; children: ReactNode
+}) {
+  const Icon = icons[kind]
+  return <div className="picker" data-kind={kind} data-active={!!value}>
+    <Icon className="picker-symbol" size={17} aria-hidden/>
+    <select aria-label={'Filter by ' + kind} value={value} onChange={e => onChange(e.target.value)}>
+      {children}
+    </select>
+    <ChevronDown className="picker-arrow" size={16} aria-hidden/>
+  </div>
 }
 
 function Collection<T extends { id: number }>({ path, placeholder, empty, render, statuses }: {
@@ -29,7 +46,9 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
   const category = path === '/assets' ? params.get('categoryId') ?? '' : ''
   const page = Number(params.get('page') || '0')
   function change(key: string, value: string) {
-    const next = new URLSearchParams(params)
+    // BrowserRouter updates the address before React finishes rendering the last change.
+    // Merge against that address so rapid selections keep the previous filter.
+    const next = new URLSearchParams(window.location.search)
     next.delete('page')
     if (value) next.set(key, value)
     else next.delete(key)
@@ -47,7 +66,10 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
     queryFn: ({ pageParam }) => api<Page<{ id: number; name: string }>>('/categories?size=100&page=' + pageParam),
     getNextPageParam: p => p.page + 1 < p.totalPages ? p.page + 1 : undefined,
   })
-  return <>
+  const filtered = Boolean(q || status || category || priority)
+  const matches = result.data?.totalElements
+  const noun = path === '/assets' ? 'asset' : 'ticket'
+  return <div className="collection">
     <form className="filters" onSubmit={event => {
       event.preventDefault()
       change('q', String(new FormData(event.currentTarget).get('q') ?? '').trim())
@@ -55,51 +77,70 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
       <div className="control"><input type="search" name="q" value={draft} placeholder={placeholder} aria-label={placeholder} maxLength={150}
         onChange={e => { setDraft(e.target.value); if (!e.target.value) change('q', '') }} />
         <button aria-label="Search"><Search /></button></div>
-      {path === '/assets' && <select aria-label="Filter by category" value={category}
-        onChange={e => change('categoryId', e.target.value)}>
-        <option value="">All categories</option>
-        {categories.data?.pages.flatMap(p => p.items).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </select>}
-      {categories.hasNextPage && <button type="button" disabled={categories.isFetching}
-        onClick={() => categories.fetchNextPage()}>Load more categories</button>}
-      {categories.error && <Failure error={categories.error} retry={() => categories.refetch()} />}
-      {path === '/tickets' && <select aria-label="Filter by priority" value={priority}
-        onChange={event => change('priority', event.target.value)}>
+      {path === '/tickets' && <Filter kind="priority" value={priority} onChange={v => change('priority', v)}>
         <option value="">All priorities</option>
         <option value="HIGH">High</option>
         <option value="MEDIUM">Medium</option>
         <option value="LOW">Low</option>
-      </select>}
-      <select aria-label="Filter by status" value={status} onChange={event => { change('status', event.target.value) }}>
+      </Filter>}
+      {path === '/assets' && <Filter kind="category" value={category} onChange={v => change('categoryId', v)}>
+        <option value="">All categories</option>
+        {categories.data?.pages.flatMap(p => p.items).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </Filter>}
+      <Filter kind="status" value={status} onChange={v => change('status', v)}>
         <option value="">All statuses</option>
         {statuses.map(s => <option key={s} value={s}>{s[0] + s.slice(1).toLowerCase().replaceAll('_', ' ')}</option>)}
-      </select>
-      {(q || status || category || priority) && <button type="button" onClick={() => { setDraft(''); setParams({}, { replace: true }) }}>Clear filters</button>}
+      </Filter>
     </form>
+    {categories.hasNextPage && <button type="button" disabled={categories.isFetching}
+      onClick={() => categories.fetchNextPage()}>Load more categories</button>}
+    {categories.error && <Failure error={categories.error} retry={() => categories.refetch()} />}
+    <div className="result-summary">
+      <span role="status" aria-live="polite">{matches !== undefined && <>{matches} {noun}{matches !== 1 && 's'}{filtered && ' found'}</>}</span>
+      {filtered && <button type="button" onClick={() => { setDraft(''); setParams({}, { replace: true }) }}><X size={15}/>Clear filters</button>}
+      <button type="button" className="reload" disabled={result.isFetching} onClick={() => result.refetch()}>
+        <RefreshCw size={15} className={result.isFetching ? 'animate-spin' : ''}/>Refresh
+      </button>
+    </div>
     {result.isPending ? <Loading /> : result.isError ? <Failure error={result.error} retry={() => result.refetch()} /> :
       <div className="panel">
         {result.data.items.length === 0 ? <div className="state"><Inbox size={37}/>
           {q || status || category || priority ? 'No matches. Try another search or filter.' : empty}</div> :
-          <ul>{result.data.items.map(item => <li key={item.id}>{render(item)}</li>)}</ul>}
+          <>
+            {path === '/tickets' && <div className="queue-columns queue-labels" aria-hidden="true">
+              <span>Ticket &amp; asset</span><span>Priority</span><span>Status</span><span>Last updated</span>
+            </div>}
+            <ul>{result.data.items.map(item => <li key={item.id}>{render(item)}</li>)}</ul>
+          </>}
         {(page > 0 || result.data.totalPages > 1) && <div className="pager">
           <button disabled={!page} onClick={() => change('page', String(page - 1))}>Previous</button>
           <span>Page {page + 1} of {result.data.totalPages}</span>
           <button disabled={page + 1 >= result.data.totalPages} onClick={() => change('page', String(page + 1))}>Next</button>
         </div>}
       </div>}
-  </>
+  </div>
 }
 
 export function Tickets({ heading, employee }: { heading: string; employee: boolean }) {
   const location = useLocation()
   return <>
     <header><h1>{heading}</h1>{employee && <Link className="primary" to="/assets"><Search />Find an asset</Link>}</header>
-    <Collection<Row> path="/tickets" placeholder="Search by title, asset or serial number"
+    <Collection<Row> path="/tickets" placeholder="Search title, asset or serial number"
       empty={employee ? 'No tickets yet. Find an asset to report an issue.' : 'No tickets yet.'}
       statuses={stages}
-      render={t => <Link className="row" state={{search: location.search}} to={'/tickets/' + t.id}><Ticket />
-        <div className="grow"><strong>{t.title}</strong><small>#{t.id} · {t.assetName} · {t.priority}</small></div>
-        <Status value={t.status} /></Link>} />
+      render={t => <Link className="row queue-columns" state={{search: location.search}} to={'/tickets/' + t.id}>
+        <div className="issue"><strong>{t.title}</strong>
+          <small><span>#{t.id}</span> · {t.assetName} · {t.serialNumber}</small>
+        </div>
+        <span className="urgency" data-level={t.priority}>
+          <i aria-hidden="true"/><span className="sr-only">Priority </span>{t.priority.toLowerCase()}
+        </span>
+        <Status value={t.status} />
+        <time dateTime={t.updatedAt} title={new Date(t.updatedAt).toLocaleString()}>
+          <span className="sr-only">Updated </span>{updated.format(new Date(t.updatedAt))}
+        </time>
+        <ChevronRight aria-hidden size={17}/>
+      </Link>} />
   </>
 }
 
@@ -114,7 +155,7 @@ export function Assets({admin}:{admin:boolean}) {
   const location = useLocation()
   return <>
     <header><h1>Assets</h1>{admin && <Link className="primary" to="/assets/new"><Plus />Add asset</Link>}</header>
-    <Collection<Asset> path="/assets" placeholder="Search by asset, location or serial number"
+    <Collection<Asset> path="/assets" placeholder="Search asset, location or serial number"
       empty="No assets have been added yet." statuses={['ACTIVE', 'MAINTENANCE', 'RETIRED']}
       render={a => <Link className="row" to={'/assets/' + a.id} state={{ search: location.search }}><DeviceIcon category={a.categoryName}/>
         <div className="grow"><strong>{a.name}</strong><small>{a.categoryName} · {a.serialNumber} · {a.location}</small></div>

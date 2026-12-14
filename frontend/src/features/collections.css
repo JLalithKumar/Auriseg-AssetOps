@@ -1,0 +1,118 @@
+/* Match search and filter heights, including the native select fallback. */
+.collection { container-type:inline-size; }
+.collection .filters {
+  display:grid; grid-template-columns:minmax(0,1fr) 11rem 11.5rem;
+  gap:.75rem; margin:0;
+}
+.collection .control,.picker { min-width:0; position:relative; }
+.collection input,.picker select { height:48px; min-height:48px; font-size:.9rem; }
+.picker select {
+  appearance:none; cursor:pointer; width:100%; max-width:none; padding:0 2rem 0 2.45rem;
+  text-overflow:ellipsis; font-weight:650; color:#28474b;
+}
+.picker svg { position:absolute; top:50%; translate:0 -50%; color:#506f72; pointer-events:none; }
+.picker-symbol { left:.88rem; }
+.picker-arrow { right:.78rem; transition:rotate .15s; }
+.picker:has(select:open) .picker-arrow { rotate:180deg; }
+.picker select:hover { border-color:#82aaa5; }
+.picker[data-active=true] select { background:#e6f7f1; border-color:#77b9ab; color:#075e52; }
+.picker[data-active=true] svg { color:var(--accent); }
+
+/* Let the browser manage focus, keyboard selection and popup placement. */
+@supports (appearance:base-select) {
+  .picker select,.picker select::picker(select) { appearance:base-select; }
+  .picker select { display:flex; align-items:center; white-space:nowrap; overflow:hidden; }
+  .picker select::picker-icon { display:none; }
+  .picker select::picker(select) {
+    margin-block:.4rem; padding:.32rem; background:white; border:1px solid var(--line);
+    border-radius:13px; box-shadow:0 12px 35px #0d33351f,0 2px 5px #0d333509;
+    max-height:min(22rem,55dvh); overflow-y:auto; overscroll-behavior:contain;
+  }
+  .picker option {
+    display:flex; align-items:center; gap:.65rem; min-height:42px; padding:.6rem .7rem;
+    font-size:.88rem; font-weight:550; color:#28474b; border-radius:8px;
+    cursor:pointer; white-space:normal; overflow-wrap:anywhere;
+  }
+  .picker option:checked { background:#e6f7f1; color:#065e52; font-weight:750; }
+  .picker option:is(:hover,:focus) { background:#f0f6f5; }
+  .picker option:focus-visible { outline:2px solid #269f88; outline-offset:-2px; }
+  .picker option::checkmark { order:1; margin-left:auto; color:var(--accent); }
+  .picker option[value=""] { margin-bottom:.22rem; }
+  .picker[data-kind=status] option:not([value=""])::before {
+    content:""; flex:none; width:9px; height:9px; background:var(--dot,#718397); border-radius:50%;
+  }
+  .picker option:is([value=OPEN],[value=MAINTENANCE]) { --dot:#dd851d; }
+  .picker option[value=ASSIGNED] { --dot:#9471ca; }
+  .picker option[value=IN_PROGRESS] { --dot:#3476ce; }
+  .picker option:is([value=RESOLVED],[value=ACTIVE]) { --dot:#159875; }
+}
+.result-summary { display:flex; align-items:center; gap:1rem; min-height:3.25rem; color:var(--muted); font-size:.82rem; font-weight:650; }
+.result-summary button { display:flex; align-items:center; gap:.3rem; padding:.65rem 0; }
+.result-summary button:hover { text-decoration:underline; }
+.result-summary .reload { margin-left:auto; }
+.queue-columns {
+  display:grid; grid-template-columns:minmax(0,1fr) 14% 17% 16% 17px;
+  gap:.75rem; align-items:center; padding:1rem 1.35rem;
+}
+.queue-labels {
+  background:#f8fbfa; border-bottom:1px solid var(--line); color:#526b6f;
+  padding-block:.8rem; font-size:.76rem; font-weight:750;
+}
+.issue { min-width:0; }
+.issue strong { font-size:.95rem; font-weight:750; }
+.issue small span { color:#12695f; font-weight:750; }
+.queue-columns .badge { justify-self:start; }
+.queue-columns time { font-size:.83rem; color:var(--muted); }
+.queue-columns>svg { color:#829c9d; }
+.queue-columns:hover .issue strong { color:var(--accent); }
+.urgency { display:flex; gap:.55rem; align-items:center; font-size:.84rem; font-weight:650; text-transform:capitalize; }
+/* Use both bar height and text to communicate priority. */
+.urgency i,.picker[data-kind=priority] option:not([value=""])::before {
+  content:""; width:14px; height:14px; flex:none;
+  background:linear-gradient(var(--signal) 0 0) bottom left/3px 6px,
+    linear-gradient(var(--middle,var(--signal)) 0 0) bottom center/3px 10px,
+    linear-gradient(var(--top,var(--signal)) 0 0) bottom right/3px 14px;
+  background-repeat:no-repeat;
+}
+[data-level=HIGH],.picker option[value=HIGH] { --signal:#cf4f40; }
+[data-level=MEDIUM],.picker option[value=MEDIUM] { --signal:#c57b08; --top:#cbd6d8; }
+[data-level=LOW],.picker option[value=LOW] { --signal:#318383; --top:#cbd6d8; --middle:#cbd6d8; }
+
+@container (max-width:720px) {
+  .collection .filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; }
+  .filters .control { grid-column:1/-1; }
+  .picker select { font-size:.83rem; padding-inline:2.1rem 1.7rem; }
+  .picker-symbol { left:.65rem; }
+  .picker-arrow { right:.55rem; }
+  .queue-labels { display:none; }
+  .row.queue-columns {
+    grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"issue status" "priority date";
+    padding:1rem; gap:.7rem .5rem;
+  }
+  .issue { grid-area:issue; }
+  .queue-columns .badge { grid-area:status; justify-self:end; align-self:start; }
+  .queue-columns time { grid-area:date; justify-self:end; }
+  .queue-columns>svg { display:none; }
+  .urgency { grid-area:priority; }
+  .result-summary { gap:.6rem; font-size:.77rem; flex-wrap:wrap; }
+}
+@container (max-width:525px) {
+  .collection a.row:has(.grow) { display:grid; grid-template-columns:auto 1fr auto; gap:.6rem; }
+  .collection .row .grow { grid-column:2/4; }
+  .collection .row:has(.grow) .badge { grid-column:2; justify-self:start; }
+}
+@container (max-width:370px) {
+  .picker .picker-symbol { display:none; }
+  .picker select { padding-left:.75rem; }
+  .picker option { padding:.6rem .45rem; gap:.38rem; font-size:.8rem; }
+  .row.queue-columns {
+    grid-template-columns:auto 1fr auto;
+    grid-template-areas:"issue issue issue" "priority date status";
+    padding:.95rem .85rem;
+  }
+  .queue-columns :is(.urgency,time,.badge) { font-size:.72rem; }
+  .queue-columns .badge { padding:.2rem .5rem; }
+  .queue-columns .urgency { gap:.35rem; }
+  .queue-columns time { justify-self:center; }
+  .collection .control input { font-size:.82rem; text-overflow:ellipsis; padding-left:.65rem; }
+}

@@ -44,6 +44,9 @@ test('employee can register, report a fault, edit profile and end the session', 
     await page.getByRole('searchbox').press('Enter')
     await page.getByLabel('Filter by category').selectOption({ label: id })
     await page.getByLabel('Filter by status').selectOption('ACTIVE')
+    await expect(page).toHaveURL(url => url.searchParams.get('q') === id &&
+      url.searchParams.get('categoryId') === String(category.rows[0].id) && url.searchParams.get('status') === 'ACTIVE')
+    await expect(page.locator('.result-summary')).toContainText('1 asset found')
     await page.getByRole('listitem').filter({ hasText: id }).getByRole('link').click()
     await expect(page.getByText('Lab', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Report issue' }).click()
