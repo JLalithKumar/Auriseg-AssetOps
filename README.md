@@ -1,0 +1,32 @@
+# AssetOps
+
+Local development checkpoint for the Auriseg IT asset and maintenance platform. Only service health and database connectivity are implemented so far.
+
+## Windows quick start
+
+Use JDK 21 with JAVA_HOME set, Node.js 24 with npm, Docker Desktop in Linux container mode and PowerShell. Run each block in a separate terminal starting at the repository root.
+
+### Database and API
+
+```powershell
+.\Start-Database.ps1
+Set-Location backend
+.\mvnw.cmd test
+.\mvnw.cmd spring-boot:run
+```
+
+Check http://127.0.0.1:8081/actuator/health for UP. Tests use the local database. For direct IntelliJ runs use backend as working directory and add -Duser.timezone=UTC to VM options.
+
+### Frontend
+
+```powershell
+Set-Location frontend
+npm.cmd ci
+npm.cmd run lint
+npm.cmd run build
+npm.cmd run dev
+```
+
+Open http://127.0.0.1:5173/ and check for Services online. Stop each development server with Ctrl+C. Run docker compose stop db from the repository root to pause PostgreSQL.
+
+See [database setup](docs/01-postgresql.md) and [application walkthrough](docs/02-initialization.md).
