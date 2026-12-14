@@ -7,7 +7,7 @@ import { Client } from 'pg'
 test('employee can register, report a fault, edit profile and end the session', async ({ page }) => {
   const env = parseEnv(readFileSync('../.env', 'utf8'))
   const db = new Client({
-    host: '127.0.0.1', port: Number(env.POSTGRES_PORT || 5432),
+    host: '127.0.0.1', port: Number(process.env.POSTGRES_PORT || env.POSTGRES_PORT || 5432),
     user: env.POSTGRES_USER, password: env.POSTGRES_PASSWORD, database: env.POSTGRES_DB,
   })
   const id = randomUUID()
@@ -30,7 +30,7 @@ test('employee can register, report a fault, edit profile and end the session', 
     await expect(page.getByRole('alert')).toContainText('12 characters')
     await secret.fill(password)
     await create.click()
-    await expect(page.getByRole('heading', { name: 'My tickets' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'My dashboard' })).toBeVisible()
     await page.getByRole('link', { name: 'Find an asset' }).click()
     await page.getByRole('searchbox').fill(id)
     await page.getByRole('searchbox').press('Enter')
@@ -58,6 +58,7 @@ test('employee can register, report a fault, edit profile and end the session', 
     await page.getByLabel('Work email').fill(email)
     await secret.fill(password)
     await page.getByRole('button', { name: 'Sign in' }).click()
+    await page.getByRole('link', { name: 'My tickets' }).click()
     await expect(page.getByRole('link', { name: /Display flickers/ })).toBeVisible()
     await page.getByRole('link', { name: 'Profile' }).click()
     await expect(page.getByLabel('Full name')).toHaveValue('Updated employee')

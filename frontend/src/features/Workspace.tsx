@@ -1,3 +1,4 @@
+import { TicketActions } from './Management'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -5,14 +6,14 @@ import { ArrowLeft, ArrowRight, Inbox, Monitor, Search, Ticket } from 'lucide-re
 import { api, type Page, type Profile } from '../lib/api'
 import { Failure, Field, Loading } from '../ui'
 
-type Asset = { id: number; name: string; categoryName: string; location: string; serialNumber: string; status: string }
-type Row = { id: number; title: string; assetName: string; status: string; priority: string; updatedAt: string }
-type Detail = {
-  ticket: Row; description: string; technician: { name: string } | null
+export type Asset = { categoryId: number; id: number; name: string; categoryName: string; location: string; serialNumber: string; status: string }
+export type Row = { version: number; reporter: { name: string }; serialNumber: string; id: number; title: string; assetName: string; status: string; priority: string; updatedAt: string }
+export type Detail = { location: string;
+  ticket: Row; description: string; technician: { id: number; name: string } | null
   history: { id: number; newStatus: string; notes: string | null; actor: { name: string }; createdAt: string }[]
 }
 
-function Status({ value }: { value: string }) {
+export function Status({ value }: { value: string }) {
   return <span className={'badge ' + value}>{value.toLowerCase().replaceAll('_', ' ')}</span>
 }
 
@@ -89,10 +90,10 @@ export function Tickets({ heading, employee }: { heading: string; employee: bool
   </>
 }
 
-export function Assets() {
+export function Assets({admin}:{admin:boolean}) {
   const location = useLocation()
   return <>
-    <header><h1>Assets</h1></header>
+    <header><h1>Assets</h1>{admin && <Link className="primary" to="/assets/new">Add asset</Link>}</header>
     <Collection<Asset> path="/assets" placeholder="Search by asset, location or serial number"
       empty="No assets have been added yet." statuses={['ACTIVE', 'MAINTENANCE', 'RETIRED']}
       render={a => <Link className="row" to={'/assets/' + a.id} state={{ search: location.search }}><Monitor />
@@ -120,6 +121,7 @@ export function AssetDetail({ employee }: { employee: boolean }) {
         {[['Category', a.categoryName], ['Serial number', a.serialNumber], ['Location', a.location]].map(([title, value]) =>
           <div key={title}><dt className="text-sm text-slate-500">{title}</dt><dd className="mt-1 font-bold">{value}</dd></div>)}
       </dl>
+      {!employee && <Link className="primary justify-self-start" to={'/assets/'+a.id+'/edit'}>Edit asset</Link>}
       {allowed && <button className="primary justify-self-start" onClick={() => setReport(true)}>Report issue</button>}
     </section>
   </>
@@ -150,7 +152,7 @@ function RequestForm({ asset, back }: { asset: Asset; back: () => void }) {
   </>
 }
 
-export function TicketDetail() {
+export function TicketDetail({role}:{role:Profile['role']}) {
   const { id } = useParams()
   const ticket = useQuery({ queryKey: ['ticket', id], queryFn: () => api<Detail>('/tickets/' + encodeURIComponent(id ?? '')) })
   if (ticket.isPending) return <Loading />
@@ -163,10 +165,12 @@ export function TicketDetail() {
     <section className="panel padded">
       <strong>{t.ticket.assetName} · {t.ticket.priority}</strong>
       <p className="my-4 whitespace-pre-wrap">{t.description}</p>
-      <small>Current technician · {t.technician?.name ?? 'None'}</small>
+      <small>Reported by {t.ticket.reporter.name} · {t.ticket.serialNumber} · {t.location}</small>
+      {t.ticket.status !== 'CLOSED' && <small>Current technician · {t.technician?.name ?? 'None'}</small>}
     </section>
+    <TicketActions detail={t} role={role} key={t.ticket.version}/>
     <h2 className="mt-8 mb-4 text-xl font-bold">Activity history</h2>
-    <ol className="panel">{t.history.map(event => <li className="padded" key={event.id}>
+    <ol className="panel timeline">{t.history.map(event => <li className="padded" key={event.id}>
       <Status value={event.newStatus} />
       <small className="my-2">{event.actor.name} · {new Date(event.createdAt).toLocaleString()}</small>
       {event.notes && <p className="whitespace-pre-wrap">{event.notes}</p>}

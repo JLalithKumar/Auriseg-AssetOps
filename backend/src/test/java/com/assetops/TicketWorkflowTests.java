@@ -103,6 +103,14 @@ class TicketWorkflowTests {
         send(first, change(path, "RESOLVED", 1)).andExpect(status().isConflict());
         send(first, change(path, "IN_PROGRESS", 1)).andExpect(status().isOk());
         send(admin, assign(path, second, 2)).andExpect(jsonPath("$.data.ticket.version").value(3));
+        String dashboard = "/api/v1/dashboard/stats";
+        send(other, get(dashboard)).andExpect(jsonPath("$.data.tickets").isEmpty());
+        send(owner, get(dashboard)).andExpect(jsonPath("$.data.tickets[0].count").value(1))
+                .andExpect(jsonPath("$.data.daily.length()").value(7))
+                .andExpect(jsonPath("$.data.recurring").isEmpty());
+        send(first, get(dashboard)).andExpect(jsonPath("$.data.tickets").isEmpty());
+        send(second, get(dashboard)).andExpect(jsonPath("$.data.tickets[0].status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.data.assets").isEmpty());
         send(first, get(path)).andExpect(status().isForbidden());
         send(first, change(path, "RESOLVED", 3)).andExpect(status().isForbidden());
         send(first, get(BASE)).andExpect(jsonPath("$.data.totalElements").value(0));

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Boxes, LogOut, Ticket, UserRound } from 'lucide-react'
+import { Dashboard } from './features/Dashboard'
+import { Categories, InventoryForm } from './features/Management'
+import { LayoutDashboard, Tags, Boxes, LogOut, Ticket, UserRound } from 'lucide-react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { api, currentUser, type Profile } from './lib/api'
 import { Brand, Failure, Loading } from './ui'
@@ -24,14 +26,17 @@ function Workspace({ user }: { user: Profile }) {
     catch (e) { setFailure(e as Error) }
     finally { setBusy(false) }
   }
+  const admin = user.role === 'ADMIN'
   const tech = user.role === 'TECHNICIAN'
   const tickets = tech ? 'Assigned tickets' : user.role === 'EMPLOYEE' ? 'My tickets' : 'All tickets'
   return <div className="workspace">
     <aside className="rail">
       <Brand />
       <nav aria-label="Workspace">
+        <NavLink to="/dashboard"><LayoutDashboard />Dashboard</NavLink>
         <NavLink to="/tickets"><Ticket />{tickets}</NavLink>
         {!tech && <NavLink to="/assets"><Boxes />Assets</NavLink>}
+        {admin && <NavLink to="/categories"><Tags />Categories</NavLink>}
         <NavLink to="/profile"><UserRound />Profile</NavLink>
       </nav>
       <div className="identity"><span>{user.name.slice(0, 1).toUpperCase()}</span>
@@ -42,12 +47,18 @@ function Workspace({ user }: { user: Profile }) {
     <main className="work">
       {failure && <Failure error={failure} />}
       <Routes>
+        <Route path="/dashboard" element={<Dashboard user={user} />} />
+        {admin && <>
+          <Route path="/categories" element={<Categories />} />
+          {["new", ":id/edit"].map(path => <Route key={path} path={"/categories/"+path} element={<InventoryForm asset={false} />} />)}
+          {["new", ":id/edit"].map(path => <Route key={path} path={"/assets/"+path} element={<InventoryForm asset />} />)}
+        </>}
         <Route path="/tickets" element={<Tickets heading={tickets} employee={user.role === 'EMPLOYEE'} />} />
-        <Route path="/tickets/:id" element={<TicketDetail />} />
-        {!tech && <Route path="/assets" element={<Assets />} />}
+        <Route path="/tickets/:id" element={<TicketDetail role={user.role} />} />
+        {!tech && <Route path="/assets" element={<Assets admin={admin} />} />}
         {!tech && <Route path="/assets/:id" element={<AssetDetail employee={user.role === 'EMPLOYEE'} />} />}
         <Route path="/profile" element={<Account user={user} onSave={u => client.setQueryData(sessionKey, u)} />} />
-        {['/', '/login', '/register'].map(path => <Route key={path} path={path} element={<Navigate replace to="/tickets" />} />)}
+        {['/', '/login', '/register'].map(path => <Route key={path} path={path} element={<Navigate replace to="/dashboard" />} />)}
         <Route path="*" element={<div><h1>Page unavailable</h1><Link to="/tickets">Return to tickets</Link></div>} />
       </Routes>
     </main>

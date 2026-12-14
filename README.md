@@ -1,6 +1,17 @@
 # AssetOps
 
-Local development checkpoint for the Auriseg IT asset and maintenance platform. The service health check and versioned PostgreSQL schema are implemented. Session authentication and profile APIs are available. Inventory and category APIs support search, filtering and administration. Ticket APIs support the five-stage maintenance workflow. Employees can browse equipment, report an issue, track ticket history and edit their profile. Dashboard and management screens are pending.
+Local development checkpoint for the Auriseg IT asset and maintenance platform. The service health check and versioned PostgreSQL schema are implemented. Session authentication and profile APIs are available. Inventory and category APIs support search, filtering and administration. Ticket APIs support the five-stage maintenance workflow. Employees can browse equipment, report an issue, track ticket history and edit their profile. Admins manage assets, categories and assignments. Technicians record notes and resolve tickets. Each dashboard shows role-specific counts.
+
+## Demonstration
+
+See the [role accounts, dashboard guide and screenshots](docs/09-dashboards.md). To include sample data, run the following commands in the repository root instead of the standard database and API block below. Start the frontend separately as described below.
+
+```powershell
+.\Start-Database.ps1
+.\Start-Demo.ps1
+```
+
+The local demo password is generated in .env.demo and excluded from Git. Keep it private. Only use demo data in a development database.
 
 ## Windows quick start
 
