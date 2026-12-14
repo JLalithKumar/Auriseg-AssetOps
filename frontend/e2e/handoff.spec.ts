@@ -20,7 +20,7 @@ test('admin inventory CRUD and employee to technician handoff', async ({ browser
   const key = randomUUID()
   const pages: Page[] = []
   async function login(alias: string, heading: string) {
-    const page = await browser.newPage({baseURL:'http://127.0.0.1:5173',viewport:{width:1430,height:990}})
+    const page = await browser.newPage({baseURL:'http://127.0.0.1:5173',viewport:process.env.MOBILE_TEST ? {width:360,height:780} : {width:1430,height:990}})
     page.setDefaultTimeout(12000)
     pages.push(page)
     await page.goto('/login')
@@ -36,11 +36,21 @@ test('admin inventory CRUD and employee to technician handoff', async ({ browser
   let ticketId: number | undefined
   try {
     const admin = await login('admin','Service overview')
+    const totals = (await db.query(`
+      select (select count(*) from assets) as assets,
+             count(*) as tickets,
+             count(*) filter (where status='OPEN') as open,
+             count(*) filter (where status='IN_PROGRESS') as working,
+             count(*) filter (where status='RESOLVED') as resolved
+      from tickets
+    `)).rows[0]
+    await expect(admin.locator('.metric strong')).toHaveText([totals.assets, totals.open, totals.working, totals.resolved])
+    await expect(admin.locator('.status-ring strong')).toHaveText(totals.tickets)
     await capture(admin,'admin-dashboard')
     await admin.setViewportSize({width:375,height:800})
     await capture(admin,'admin-mobile')
     expect(await admin.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
-    await admin.setViewportSize({width:1430,height:990})
+    await admin.setViewportSize(process.env.MOBILE_TEST ? {width:360,height:780} : {width:1430,height:990})
     await admin.getByRole('link',{name:'Categories'}).click()
     await admin.getByText('Add category').click()
     await admin.getByLabel('Name',{exact:true}).fill(key)
@@ -72,18 +82,32 @@ test('admin inventory CRUD and employee to technician handoff', async ({ browser
     const employee = await login('employee','My dashboard')
     await capture(employee,'employee-dashboard')
     await employee.getByRole('link',{name:'Find an asset'}).click()
+    await expect(employee.locator('main li').first()).toBeVisible()
+    await capture(employee,'asset-inventory')
     await employee.getByRole('searchbox').fill('AO-1001')
     await employee.getByRole('searchbox').press('Enter')
     await employee.getByRole('link',{name:/AO-1001/}).click()
+    await expect(employee.getByText('Report issue')).toBeVisible()
+    await capture(employee,'asset-detail')
     await employee.getByText('Report issue').click()
+    await employee.getByText('Submit request').click()
+    await expect(employee.getByRole('alert')).toHaveCount(2)
+    await capture(employee,'request-validation')
     await employee.getByLabel('Title').fill('Battery stops charging')
     await employee.getByLabel('Description').fill('Charging stops when the adapter is connected.')
     const created = employee.waitForResponse(r=>r.url().endsWith('/api/v1/tickets') && r.status()===201)
     await employee.getByText('Submit request').click()
     ticketId = (await (await created).json()).data.ticket.id
     const path = '/tickets/'+ticketId
-    await admin.goto(path)
+    await admin.getByRole('navigation').getByText('All tickets').click()
+    await admin.getByLabel('Filter by status').selectOption('OPEN')
+    await admin.getByRole('searchbox').fill('Battery stops charging')
+    await admin.getByRole('searchbox').press('Enter')
+    await expect(admin.getByRole('link',{name:/Battery stops charging/}).first()).toBeVisible()
+    await capture(admin,'ticket-queue')
+    await admin.locator('a[href="' + path + '"]').click()
     await admin.locator('#choice').selectOption(await admin.locator('#choice option').filter({hasText:'Meera Shah'}).getAttribute('value') ?? '')
+    await capture(admin,'ticket-assignment')
     await admin.getByText('Assign ticket',{exact:true}).click()
     await expect(admin.getByText('Reassign ticket')).toBeVisible()
     await admin.locator('#choice').selectOption(await admin.locator('#choice option').filter({hasText:'Karthik Raj'}).getAttribute('value') ?? '')
@@ -98,6 +122,7 @@ test('admin inventory CRUD and employee to technician handoff', async ({ browser
     await tech.getByText('Add note').click()
     await expect(tech.locator('ol').getByText('Testing the charging adapter.')).toBeVisible()
     await tech.getByLabel('Progress note').fill('Replaced the adapter and verified charging.')
+    await capture(tech,'technician-update')
     await tech.getByText('Mark resolved').click()
     await expect(tech.locator('header .badge')).toHaveText('resolved')
     await admin.reload()

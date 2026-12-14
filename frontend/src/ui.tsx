@@ -21,6 +21,6 @@ export function Field({ label, error, children, hint, id }: {
   return <div className="field">
     <label htmlFor={id}>{label}</label>
     {children}
-    {error ? <p role="alert">{error}</p> : hint && <small>{hint}</small>}
+    {error ? <p role="alert" id={id + '-error'}>{error}</p> : hint && <small>{hint}</small>}
   </div>
 }

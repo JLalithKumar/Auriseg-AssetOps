@@ -1,3 +1,4 @@
+import { useForm } from 'react-hook-form'
 import { TicketActions } from './Management'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
@@ -23,6 +24,7 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const status = params.get('status') ?? ''
+  const priority = path === '/tickets' ? params.get('priority') ?? '' : ''
   const category = path === '/assets' ? params.get('categoryId') ?? '' : ''
   const page = Number(params.get('page') || '0')
   function change(key: string, value: string) {
@@ -34,8 +36,9 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
   }
   const search = new URLSearchParams({ q, page: String(page), size: '10' })
   if (status) search.set('status', status)
+  if (priority) search.set('priority', priority)
   if (category) search.set('categoryId', category)
-  const result = useQuery({ queryKey: [path, q, status, category, page], queryFn: () => api<Page<T>>(path + '?' + search) })
+  const result = useQuery({ queryKey: [path, q, status, category, priority, page], queryFn: () => api<Page<T>>(path + '?' + search) })
   const categories = useInfiniteQuery({
     queryKey: ['categories'],
     enabled: path === '/assets',
@@ -59,15 +62,22 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
       {categories.hasNextPage && <button type="button" disabled={categories.isFetching}
         onClick={() => categories.fetchNextPage()}>Load more categories</button>}
       {categories.error && <Failure error={categories.error} retry={() => categories.refetch()} />}
+      {path === '/tickets' && <select aria-label="Filter by priority" value={priority}
+        onChange={event => change('priority', event.target.value)}>
+        <option value="">All priorities</option>
+        <option value="HIGH">High</option>
+        <option value="MEDIUM">Medium</option>
+        <option value="LOW">Low</option>
+      </select>}
       <select aria-label="Filter by status" value={status} onChange={event => { change('status', event.target.value) }}>
         <option value="">All statuses</option>
-        {statuses.map(s => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}
+        {statuses.map(s => <option key={s} value={s}>{s[0] + s.slice(1).toLowerCase().replaceAll('_', ' ')}</option>)}
       </select>
     </form>
     {result.isPending ? <Loading /> : result.isError ? <Failure error={result.error} retry={() => result.refetch()} /> :
       <div className="panel">
         {result.data.items.length === 0 ? <div className="state"><Inbox size={37}/>
-          {q || status ? 'No matches. Try another search or filter.' : empty}</div> :
+          {q || status || category || priority ? 'No matches. Try another search or filter.' : empty}</div> :
           <ul>{result.data.items.map(item => <li key={item.id}>{render(item)}</li>)}</ul>}
         {(page > 0 || result.data.totalPages > 1) && <div className="pager">
           <button disabled={!page} onClick={() => change('page', String(page - 1))}>Previous</button>
@@ -79,12 +89,13 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
 }
 
 export function Tickets({ heading, employee }: { heading: string; employee: boolean }) {
+  const location = useLocation()
   return <>
     <header><h1>{heading}</h1>{employee && <Link className="primary" to="/assets">Find an asset <ArrowRight /></Link>}</header>
     <Collection<Row> path="/tickets" placeholder="Search by title, asset or serial number"
       empty={employee ? 'No tickets yet. Find an asset to report an issue.' : 'No tickets yet.'}
       statuses={['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']}
-      render={t => <Link className="row" to={'/tickets/' + t.id}><Ticket />
+      render={t => <Link className="row" state={{search: location.search}} to={'/tickets/' + t.id}><Ticket />
         <div className="grow"><strong>{t.title}</strong><small>#{t.id} · {t.assetName} · {t.priority}</small></div>
         <Status value={t.status} /></Link>} />
   </>
@@ -129,21 +140,29 @@ export function AssetDetail({ employee }: { employee: boolean }) {
 
 function RequestForm({ asset, back }: { asset: Asset; back: () => void }) {
   const navigate = useNavigate()
+  type Issue = { title: string; description: string; priority: string }
+  const { register, handleSubmit, formState: { errors } } = useForm<Issue>()
   const request = useMutation({
-    mutationFn: (data: FormData) => api<Detail>('/tickets', 'POST', { assetId: asset.id, ...Object.fromEntries(data) }),
+    mutationFn: (data: Issue) => api<Detail>('/tickets', 'POST', { assetId: asset.id, ...data }),
     onSuccess: result => navigate('/tickets/' + result.ticket.id),
   })
   return <>
-    <button className="back" onClick={back}><ArrowLeft />Assets</button>
+    <button className="back" onClick={back}><ArrowLeft />Asset details</button>
     <h1>Report an issue</h1>
-    <form className="panel padded grid gap-5 max-w-2xl" onSubmit={event => {
-      event.preventDefault()
-      request.mutate(new FormData(event.currentTarget))
-    }}>
-      <strong>{asset.name} · {asset.serialNumber}</strong>
-      <Field label="Title" id="title"><input id="title" name="title" required maxLength={160} pattern=".*\S.*" /></Field>
-      <Field label="Description" id="description"><textarea name="description" id="description" required maxLength={5000} rows={5} /></Field>
-      <Field label="Priority" id="priority"><select name="priority" id="priority" defaultValue="MEDIUM">
+    <form className="panel padded grid gap-5 max-w-2xl" noValidate onSubmit={handleSubmit(data => request.mutate(data))}>
+      <div><strong>{asset.name} · {asset.serialNumber}</strong><small>{asset.location}</small></div>
+      <Field label="Title" id="title" error={errors.title?.message}>
+        <input id="title" required maxLength={160} placeholder="Summarize the issue"
+          aria-invalid={!!errors.title} aria-describedby={errors.title && 'title-error'}
+          {...register('title', { validate: v => !!v.trim() || 'Enter a short title for the issue.' })} />
+      </Field>
+      <Field label="Description" id="description" error={errors.description?.message}>
+        <textarea id="description" required maxLength={5000} rows={5}
+          placeholder="What happened, when did it start and what have you tried?"
+          aria-invalid={!!errors.description} aria-describedby={errors.description && 'description-error'}
+          {...register('description', { validate: v => !!v.trim() || 'Describe the problem so IT can investigate.' })} />
+      </Field>
+      <Field label="Priority" id="priority"><select id="priority" defaultValue="MEDIUM" {...register('priority')}>
         <option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option>
       </select></Field>
       {request.error && <Failure error={request.error} />}
@@ -154,9 +173,10 @@ function RequestForm({ asset, back }: { asset: Asset; back: () => void }) {
 
 export function TicketDetail({role}:{role:Profile['role']}) {
   const { id } = useParams()
+  const location = useLocation()
   const ticket = useQuery({ queryKey: ['ticket', id], queryFn: () => api<Detail>('/tickets/' + encodeURIComponent(id ?? '')) })
   if (ticket.isPending) return <Loading />
-  const back = <Link to="/tickets" className="back"><ArrowLeft />Tickets</Link>
+  const back = <Link to={'/tickets' + (location.state?.search ?? '')} className="back"><ArrowLeft />Tickets</Link>
   if (ticket.isError) return <>{back}<Failure error={ticket.error} retry={() => ticket.refetch()} /></>
   const t = ticket.data
   return <>
