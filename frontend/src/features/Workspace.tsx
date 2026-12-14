@@ -1,0 +1,201 @@
+import { useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, ArrowRight, Inbox, Monitor, Search, Ticket } from 'lucide-react'
+import { api, type Page, type Profile } from '../lib/api'
+import { Failure, Field, Loading } from '../ui'
+
+type Asset = { id: number; name: string; categoryName: string; location: string; serialNumber: string; status: string }
+type Row = { id: number; title: string; assetName: string; status: string; priority: string; updatedAt: string }
+type Detail = {
+  ticket: Row; description: string; technician: { name: string } | null
+  history: { id: number; newStatus: string; notes: string | null; actor: { name: string }; createdAt: string }[]
+}
+
+function Status({ value }: { value: string }) {
+  return <span className={'badge ' + value}>{value.toLowerCase().replaceAll('_', ' ')}</span>
+}
+
+function Collection<T extends { id: number }>({ path, placeholder, empty, render, statuses }: {
+  path: string; placeholder: string; empty: string; render: (item: T) => ReactNode; statuses: string[]
+}) {
+  const [params, setParams] = useSearchParams()
+  const q = params.get('q') ?? ''
+  const status = params.get('status') ?? ''
+  const category = path === '/assets' ? params.get('categoryId') ?? '' : ''
+  const page = Number(params.get('page') || '0')
+  function change(key: string, value: string) {
+    const next = new URLSearchParams(params)
+    next.delete('page')
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
+  const search = new URLSearchParams({ q, page: String(page), size: '10' })
+  if (status) search.set('status', status)
+  if (category) search.set('categoryId', category)
+  const result = useQuery({ queryKey: [path, q, status, category, page], queryFn: () => api<Page<T>>(path + '?' + search) })
+  const categories = useInfiniteQuery({
+    queryKey: ['categories'],
+    enabled: path === '/assets',
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api<Page<{ id: number; name: string }>>('/categories?size=100&page=' + pageParam),
+    getNextPageParam: p => p.page + 1 < p.totalPages ? p.page + 1 : undefined,
+  })
+  return <>
+    <form className="filters" onSubmit={event => {
+      event.preventDefault()
+      change('q', String(new FormData(event.currentTarget).get('q') ?? '').trim())
+    }}>
+      <div className="control"><input type="search" name="q" defaultValue={q} placeholder={placeholder} aria-label={placeholder} maxLength={150}
+        onChange={e => { if (!e.target.value) { change('q', '') } }} />
+        <button aria-label="Search"><Search /></button></div>
+      {path === '/assets' && <select aria-label="Filter by category" value={category}
+        onChange={e => change('categoryId', e.target.value)}>
+        <option value="">All categories</option>
+        {categories.data?.pages.flatMap(p => p.items).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>}
+      {categories.hasNextPage && <button type="button" disabled={categories.isFetching}
+        onClick={() => categories.fetchNextPage()}>Load more categories</button>}
+      {categories.error && <Failure error={categories.error} retry={() => categories.refetch()} />}
+      <select aria-label="Filter by status" value={status} onChange={event => { change('status', event.target.value) }}>
+        <option value="">All statuses</option>
+        {statuses.map(s => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}
+      </select>
+    </form>
+    {result.isPending ? <Loading /> : result.isError ? <Failure error={result.error} retry={() => result.refetch()} /> :
+      <div className="panel">
+        {result.data.items.length === 0 ? <div className="state"><Inbox size={37}/>
+          {q || status ? 'No matches. Try another search or filter.' : empty}</div> :
+          <ul>{result.data.items.map(item => <li key={item.id}>{render(item)}</li>)}</ul>}
+        {(page > 0 || result.data.totalPages > 1) && <div className="pager">
+          <button disabled={!page} onClick={() => change('page', String(page - 1))}>Previous</button>
+          <span>Page {page + 1} of {result.data.totalPages}</span>
+          <button disabled={page + 1 >= result.data.totalPages} onClick={() => change('page', String(page + 1))}>Next</button>
+        </div>}
+      </div>}
+  </>
+}
+
+export function Tickets({ heading, employee }: { heading: string; employee: boolean }) {
+  return <>
+    <header><h1>{heading}</h1>{employee && <Link className="primary" to="/assets">Find an asset <ArrowRight /></Link>}</header>
+    <Collection<Row> path="/tickets" placeholder="Search by title, asset or serial number"
+      empty={employee ? 'No tickets yet. Find an asset to report an issue.' : 'No tickets yet.'}
+      statuses={['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']}
+      render={t => <Link className="row" to={'/tickets/' + t.id}><Ticket />
+        <div className="grow"><strong>{t.title}</strong><small>#{t.id} · {t.assetName} · {t.priority}</small></div>
+        <Status value={t.status} /></Link>} />
+  </>
+}
+
+export function Assets() {
+  const location = useLocation()
+  return <>
+    <header><h1>Assets</h1></header>
+    <Collection<Asset> path="/assets" placeholder="Search by asset, location or serial number"
+      empty="No assets have been added yet." statuses={['ACTIVE', 'MAINTENANCE', 'RETIRED']}
+      render={a => <Link className="row" to={'/assets/' + a.id} state={{ search: location.search }}><Monitor />
+        <div className="grow"><strong>{a.name}</strong><small>{a.categoryName} · {a.serialNumber} · {a.location}</small></div>
+        <Status value={a.status} /><ArrowRight size={18} /></Link>} />
+  </>
+}
+
+export function AssetDetail({ employee }: { employee: boolean }) {
+  const { id } = useParams()
+  const location = useLocation()
+  const [report, setReport] = useState(false)
+  const result = useQuery({ queryKey: ['asset', id], queryFn: () => api<Asset>('/assets/' + encodeURIComponent(id ?? '')) })
+  const back = <Link className="back" to={'/assets' + (location.state?.search ?? '')}><ArrowLeft />Assets</Link>
+  if (result.isPending) return <Loading />
+  if (result.isError) return <>{back}<Failure error={result.error} retry={() => result.refetch()} /></>
+  const a = result.data
+  const allowed = employee && a.status !== 'RETIRED'
+  if (allowed && report) return <RequestForm asset={a} back={() => setReport(false)} />
+  return <>
+    {back}
+    <header><h1>{a.name}</h1><Status value={a.status} /></header>
+    <section className="panel padded grid gap-6">
+      <dl className="grid gap-6 sm:grid-cols-3">
+        {[['Category', a.categoryName], ['Serial number', a.serialNumber], ['Location', a.location]].map(([title, value]) =>
+          <div key={title}><dt className="text-sm text-slate-500">{title}</dt><dd className="mt-1 font-bold">{value}</dd></div>)}
+      </dl>
+      {allowed && <button className="primary justify-self-start" onClick={() => setReport(true)}>Report issue</button>}
+    </section>
+  </>
+}
+
+function RequestForm({ asset, back }: { asset: Asset; back: () => void }) {
+  const navigate = useNavigate()
+  const request = useMutation({
+    mutationFn: (data: FormData) => api<Detail>('/tickets', 'POST', { assetId: asset.id, ...Object.fromEntries(data) }),
+    onSuccess: result => navigate('/tickets/' + result.ticket.id),
+  })
+  return <>
+    <button className="back" onClick={back}><ArrowLeft />Assets</button>
+    <h1>Report an issue</h1>
+    <form className="panel padded grid gap-5 max-w-2xl" onSubmit={event => {
+      event.preventDefault()
+      request.mutate(new FormData(event.currentTarget))
+    }}>
+      <strong>{asset.name} · {asset.serialNumber}</strong>
+      <Field label="Title" id="title"><input id="title" name="title" required maxLength={160} pattern=".*\S.*" /></Field>
+      <Field label="Description" id="description"><textarea name="description" id="description" required maxLength={5000} rows={5} /></Field>
+      <Field label="Priority" id="priority"><select name="priority" id="priority" defaultValue="MEDIUM">
+        <option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option>
+      </select></Field>
+      {request.error && <Failure error={request.error} />}
+      <button className="primary" disabled={request.isPending}>Submit request</button>
+    </form>
+  </>
+}
+
+export function TicketDetail() {
+  const { id } = useParams()
+  const ticket = useQuery({ queryKey: ['ticket', id], queryFn: () => api<Detail>('/tickets/' + encodeURIComponent(id ?? '')) })
+  if (ticket.isPending) return <Loading />
+  const back = <Link to="/tickets" className="back"><ArrowLeft />Tickets</Link>
+  if (ticket.isError) return <>{back}<Failure error={ticket.error} retry={() => ticket.refetch()} /></>
+  const t = ticket.data
+  return <>
+    {back}
+    <header><h1>#{t.ticket.id} · {t.ticket.title}</h1><Status value={t.ticket.status} /></header>
+    <section className="panel padded">
+      <strong>{t.ticket.assetName} · {t.ticket.priority}</strong>
+      <p className="my-4 whitespace-pre-wrap">{t.description}</p>
+      <small>Current technician · {t.technician?.name ?? 'None'}</small>
+    </section>
+    <h2 className="mt-8 mb-4 text-xl font-bold">Activity history</h2>
+    <ol className="panel">{t.history.map(event => <li className="padded" key={event.id}>
+      <Status value={event.newStatus} />
+      <small className="my-2">{event.actor.name} · {new Date(event.createdAt).toLocaleString()}</small>
+      {event.notes && <p className="whitespace-pre-wrap">{event.notes}</p>}
+    </li>)}</ol>
+  </>
+}
+
+export function Account({ user, onSave }: { user: Profile; onSave: (u: Profile) => void }) {
+  const [name, setName] = useState(user.name)
+  const client = useQueryClient()
+  const save = useMutation({
+    mutationFn: () => api<Profile>('/users/profile', 'PATCH', { name: name.trim() }),
+    onSuccess: profile => {
+      setName(profile.name)
+      onSave(profile)
+      void client.invalidateQueries({ queryKey: ['ticket'] })
+    },
+  })
+  return <>
+    <h1>Profile</h1>
+    <form className="panel padded grid gap-6 max-w-lg" onSubmit={event => { event.preventDefault(); save.mutate() }}>
+      <div><strong>{user.email}</strong><small>{user.role}</small></div>
+      <Field label="Full name" id="name">
+        <input id="name" required maxLength={120} value={name} disabled={save.isPending}
+          onChange={event => { setName(event.target.value); save.reset() }} />
+      </Field>
+      {save.isSuccess && <p role="status">Profile updated.</p>}
+      {save.error && <Failure error={save.error} />}
+      <button className="primary" disabled={save.isPending || !name.trim() || name.trim() === user.name}>Save changes</button>
+    </form>
+  </>
+}

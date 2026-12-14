@@ -1,6 +1,6 @@
 # AssetOps
 
-Local development checkpoint for the Auriseg IT asset and maintenance platform. The service health check and versioned PostgreSQL schema are implemented. Session authentication and profile APIs are available. Inventory and category APIs support search, filtering and administration. Ticket APIs support the five-stage maintenance workflow. Business screens are pending.
+Local development checkpoint for the Auriseg IT asset and maintenance platform. The service health check and versioned PostgreSQL schema are implemented. Session authentication and profile APIs are available. Inventory and category APIs support search, filtering and administration. Ticket APIs support the five-stage maintenance workflow. Employees can browse equipment, report an issue, track ticket history and edit their profile. Dashboard and management screens are pending.
 
 ## Windows quick start
 
@@ -27,7 +27,7 @@ npm.cmd run build
 npm.cmd run dev
 ```
 
-Open http://127.0.0.1:5173/ and check for Services online. Stop each development server with Ctrl+C. Run docker compose stop db from the repository root to pause PostgreSQL.
+Open http://127.0.0.1:5173/ and sign in or create an employee account. Stop each development server with Ctrl+C. Run docker compose stop db from the repository root to pause PostgreSQL.
 
 See [database setup](docs/01-postgresql.md) and [application walkthrough](docs/02-initialization.md).
 
@@ -40,3 +40,5 @@ See the [schema and ER diagram](docs/DATABASE.md) and [Phase 3 walkthrough](docs
 [Phase 6 inventory API and learning guide](docs/06-inventory.md) includes CRUD examples, role permissions, pagination and filters.
 
 [Phase 7 maintenance API guide](docs/07-tickets.md) covers assignment, progress notes, history and concurrent updates.
+
+[Phase 8 React walkthrough](docs/08-frontend.md) includes the employee browser test and desktop and mobile screenshots.

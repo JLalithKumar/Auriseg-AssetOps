@@ -1,26 +1,74 @@
 import { useEffect, useState } from 'react'
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Boxes, LogOut, Ticket, UserRound } from 'lucide-react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { api, currentUser, type Profile } from './lib/api'
+import { Brand, Failure, Loading } from './ui'
+import { Auth } from './features/Auth'
+import { Assets, AssetDetail, Tickets, Account, TicketDetail } from './features/Workspace'
+
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } })
+const sessionKey = ['session']
+const roles = { EMPLOYEE: 'Employee', ADMIN: 'Administrator', TECHNICIAN: 'IT technician' }
+function session(user: Profile | null) {
+  client.removeQueries({ predicate: q => q.queryKey[0] !== 'session' })
+  client.setQueryData(sessionKey, user)
+}
+
+function Workspace({ user }: { user: Profile }) {
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<Error>()
+  async function logout() {
+    setBusy(true)
+    try { await api('/auth/logout', 'POST'); session(null) }
+    catch (e) { setFailure(e as Error) }
+    finally { setBusy(false) }
+  }
+  const tech = user.role === 'TECHNICIAN'
+  const tickets = tech ? 'Assigned tickets' : user.role === 'EMPLOYEE' ? 'My tickets' : 'All tickets'
+  return <div className="workspace">
+    <aside className="rail">
+      <Brand />
+      <nav aria-label="Workspace">
+        <NavLink to="/tickets"><Ticket />{tickets}</NavLink>
+        {!tech && <NavLink to="/assets"><Boxes />Assets</NavLink>}
+        <NavLink to="/profile"><UserRound />Profile</NavLink>
+      </nav>
+      <div className="identity"><span>{user.name.slice(0, 1).toUpperCase()}</span>
+        <div className="min-w-0"><strong className="block truncate">{user.name}</strong><small>{roles[user.role]}</small></div>
+      </div>
+      <button className="signout" onClick={logout} disabled={busy} aria-label="Sign out"><LogOut /><span>Sign out</span></button>
+    </aside>
+    <main className="work">
+      {failure && <Failure error={failure} />}
+      <Routes>
+        <Route path="/tickets" element={<Tickets heading={tickets} employee={user.role === 'EMPLOYEE'} />} />
+        <Route path="/tickets/:id" element={<TicketDetail />} />
+        {!tech && <Route path="/assets" element={<Assets />} />}
+        {!tech && <Route path="/assets/:id" element={<AssetDetail employee={user.role === 'EMPLOYEE'} />} />}
+        <Route path="/profile" element={<Account user={user} onSave={u => client.setQueryData(sessionKey, u)} />} />
+        {['/', '/login', '/register'].map(path => <Route key={path} path={path} element={<Navigate replace to="/tickets" />} />)}
+        <Route path="*" element={<div><h1>Page unavailable</h1><Link to="/tickets">Return to tickets</Link></div>} />
+      </Routes>
+    </main>
+  </div>
+}
+
+function Gate() {
+  const { pathname } = useLocation()
+  const auth = useQuery({ queryKey: sessionKey, queryFn: currentUser, refetchOnWindowFocus: true })
+  useEffect(() => {
+    const end = () => session(null)
+    window.addEventListener('session-ended', end)
+    return () => window.removeEventListener('session-ended', end)
+  }, [])
+  if (auth.isPending) return <Loading />
+  if (auth.isError) return <div className="state"><Failure error={auth.error} retry={() => auth.refetch()} /></div>
+  if (auth.data) return <Workspace user={auth.data} key={auth.data.id} />
+  if (pathname !== '/register' && pathname !== '/login') return <Navigate to="/login" replace />
+  return <Auth key={pathname} creating={pathname === '/register'} onLogin={session} />
+}
 
 export default function App() {
-  const [status, setStatus] = useState('Checking services…')
-  useEffect(() => {
-    const controller = new AbortController()
-    fetch('/actuator/health', { signal: controller.signal })
-      .then(async response => {
-        if (!response.ok || (await response.json()).status !== 'UP') throw new Error()
-        setStatus('Services online')
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setStatus('Service unavailable. Check the API and database, then refresh.')
-      })
-    return () => controller.abort()
-  }, [])
-
-  return (
-    <main>
-      <small>IT OPERATIONS / DEVELOPMENT</small>
-      <h1>AssetOps</h1>
-      <p role="status">{status}</p>
-      <button onClick={() => window.location.reload()}>Check again</button>
-    </main>
-  )
+  return <QueryClientProvider client={client}><BrowserRouter><Gate /></BrowserRouter></QueryClientProvider>
 }
