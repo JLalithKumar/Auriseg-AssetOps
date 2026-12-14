@@ -3,7 +3,7 @@ import { TicketActions } from './Management'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Inbox, Monitor, Search, Ticket } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Inbox, Laptop, Router, Server, Plus, Monitor, Search, Ticket } from 'lucide-react'
 import { api, type Page, type Profile } from '../lib/api'
 import { Failure, Field, Loading } from '../ui'
 
@@ -23,6 +23,7 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
 }) {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
+  const [draft, setDraft] = useState(q)
   const status = params.get('status') ?? ''
   const priority = path === '/tickets' ? params.get('priority') ?? '' : ''
   const category = path === '/assets' ? params.get('categoryId') ?? '' : ''
@@ -51,8 +52,8 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
       event.preventDefault()
       change('q', String(new FormData(event.currentTarget).get('q') ?? '').trim())
     }}>
-      <div className="control"><input type="search" name="q" defaultValue={q} placeholder={placeholder} aria-label={placeholder} maxLength={150}
-        onChange={e => { if (!e.target.value) { change('q', '') } }} />
+      <div className="control"><input type="search" name="q" value={draft} placeholder={placeholder} aria-label={placeholder} maxLength={150}
+        onChange={e => { setDraft(e.target.value); if (!e.target.value) change('q', '') }} />
         <button aria-label="Search"><Search /></button></div>
       {path === '/assets' && <select aria-label="Filter by category" value={category}
         onChange={e => change('categoryId', e.target.value)}>
@@ -73,6 +74,7 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
         <option value="">All statuses</option>
         {statuses.map(s => <option key={s} value={s}>{s[0] + s.slice(1).toLowerCase().replaceAll('_', ' ')}</option>)}
       </select>
+      {(q || status || category || priority) && <button type="button" onClick={() => { setDraft(''); setParams({}, { replace: true }) }}>Clear filters</button>}
     </form>
     {result.isPending ? <Loading /> : result.isError ? <Failure error={result.error} retry={() => result.refetch()} /> :
       <div className="panel">
@@ -91,23 +93,30 @@ function Collection<T extends { id: number }>({ path, placeholder, empty, render
 export function Tickets({ heading, employee }: { heading: string; employee: boolean }) {
   const location = useLocation()
   return <>
-    <header><h1>{heading}</h1>{employee && <Link className="primary" to="/assets">Find an asset <ArrowRight /></Link>}</header>
+    <header><h1>{heading}</h1>{employee && <Link className="primary" to="/assets"><Search />Find an asset</Link>}</header>
     <Collection<Row> path="/tickets" placeholder="Search by title, asset or serial number"
       empty={employee ? 'No tickets yet. Find an asset to report an issue.' : 'No tickets yet.'}
-      statuses={['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']}
+      statuses={stages}
       render={t => <Link className="row" state={{search: location.search}} to={'/tickets/' + t.id}><Ticket />
         <div className="grow"><strong>{t.title}</strong><small>#{t.id} · {t.assetName} · {t.priority}</small></div>
         <Status value={t.status} /></Link>} />
   </>
 }
 
+function DeviceIcon({ category }: { category: string }) {
+  if (/laptop|notebook/i.test(category)) return <Laptop />
+  if (/server/i.test(category)) return <Server />
+  if (/network|router/i.test(category)) return <Router />
+  return <Monitor />
+}
+
 export function Assets({admin}:{admin:boolean}) {
   const location = useLocation()
   return <>
-    <header><h1>Assets</h1>{admin && <Link className="primary" to="/assets/new">Add asset</Link>}</header>
+    <header><h1>Assets</h1>{admin && <Link className="primary" to="/assets/new"><Plus />Add asset</Link>}</header>
     <Collection<Asset> path="/assets" placeholder="Search by asset, location or serial number"
       empty="No assets have been added yet." statuses={['ACTIVE', 'MAINTENANCE', 'RETIRED']}
-      render={a => <Link className="row" to={'/assets/' + a.id} state={{ search: location.search }}><Monitor />
+      render={a => <Link className="row" to={'/assets/' + a.id} state={{ search: location.search }}><DeviceIcon category={a.categoryName}/>
         <div className="grow"><strong>{a.name}</strong><small>{a.categoryName} · {a.serialNumber} · {a.location}</small></div>
         <Status value={a.status} /><ArrowRight size={18} /></Link>} />
   </>
@@ -150,7 +159,7 @@ function RequestForm({ asset, back }: { asset: Asset; back: () => void }) {
     <button className="back" onClick={back}><ArrowLeft />Asset details</button>
     <h1>Report an issue</h1>
     <form className="panel padded grid gap-5 max-w-2xl" noValidate onSubmit={handleSubmit(data => request.mutate(data))}>
-      <div><strong>{asset.name} · {asset.serialNumber}</strong><small>{asset.location}</small></div>
+      <div className="device-summary"><DeviceIcon category={asset.categoryName}/><div><strong>{asset.name} · {asset.serialNumber}</strong><small>{asset.location}</small></div></div>
       <Field label="Title" id="title" error={errors.title?.message}>
         <input id="title" required maxLength={160} placeholder="Summarize the issue"
           aria-invalid={!!errors.title} aria-describedby={errors.title && 'title-error'}
@@ -171,6 +180,20 @@ function RequestForm({ asset, back }: { asset: Asset; back: () => void }) {
   </>
 }
 
+const stages = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']
+
+function Progress({ status }: { status: string }) {
+  const current = stages.indexOf(status)
+  return <ol className="progress" aria-label="Ticket progress">
+    {stages.map((stage, index) => <li key={stage}
+      aria-current={index === current ? 'step' : undefined}
+      className={index <= current ? 'reached' : undefined}>
+      <span aria-hidden="true">{index < current || status === 'CLOSED' ? <Check size={14}/> : index + 1}</span>
+      {stage.toLowerCase().replace('_',' ')}
+    </li>)}
+  </ol>
+}
+
 export function TicketDetail({role}:{role:Profile['role']}) {
   const { id } = useParams()
   const location = useLocation()
@@ -183,6 +206,7 @@ export function TicketDetail({role}:{role:Profile['role']}) {
     {back}
     <header><h1>#{t.ticket.id} · {t.ticket.title}</h1><Status value={t.ticket.status} /></header>
     <section className="panel padded">
+      <Progress status={t.ticket.status}/>
       <strong>{t.ticket.assetName} · {t.ticket.priority}</strong>
       <p className="my-4 whitespace-pre-wrap">{t.description}</p>
       <small>Reported by {t.ticket.reporter.name} · {t.ticket.serialNumber} · {t.location}</small>

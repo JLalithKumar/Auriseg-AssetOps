@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Dashboard } from './features/Dashboard'
 import { Categories, InventoryForm } from './features/Management'
-import { LayoutDashboard, Tags, Boxes, LogOut, Ticket, UserRound } from 'lucide-react'
+import { LayoutDashboard, Tags, Monitor, LogOut, Ticket, UserRound } from 'lucide-react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { api, currentUser, type Profile } from './lib/api'
 import { Brand, Failure, Loading } from './ui'
@@ -40,14 +40,14 @@ function WorkspaceContent({ user }: { user: Profile }) {
   return <div className="workspace">
     <aside className="rail">
       <Brand />
-      <nav aria-label="Workspace">
+      <nav aria-label="Workspace"><small className="nav-caption">Workspace</small>
         <NavLink to="/dashboard"><LayoutDashboard />Dashboard</NavLink>
         <NavLink to="/tickets"><Ticket />{tickets}</NavLink>
-        {!tech && <NavLink to="/assets"><Boxes />Assets</NavLink>}
+        {!tech && <NavLink to="/assets"><Monitor />Assets</NavLink>}
         {admin && <NavLink to="/categories"><Tags />Categories</NavLink>}
         <NavLink to="/profile"><UserRound />Profile</NavLink>
       </nav>
-      <div className="identity"><span>{user.name.slice(0, 1).toUpperCase()}</span>
+      <div className="identity"><span>{user.name.trim().split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()}</span>
         <div className="min-w-0"><strong className="block truncate">{user.name}</strong><small>{roles[user.role]}</small></div>
       </div>
       <button className="signout" onClick={logout} disabled={busy} aria-label="Sign out"><LogOut /><span>Sign out</span></button>

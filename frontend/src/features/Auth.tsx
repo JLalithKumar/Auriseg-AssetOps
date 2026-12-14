@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { api, type Profile } from '../lib/api'
 import { Brand, Field, Failure } from '../ui'
-import { Blueprint } from '../Blueprint'
+import { Equipment } from '../Equipment'
 
 const base = z.object({
   name: z.string().optional(),
@@ -44,11 +44,11 @@ export function Auth({ creating, onLogin }: { creating: boolean; onLogin: (user:
   return <main className="auth">
     <aside className="hero">
       <Brand />
-      <Blueprint />
+      <Equipment />
       <div className="hero-copy">
         <div className="eyebrow"><span /> IT service desk</div>
-        <h2>Equipment and support,<br/>in one place.</h2>
-        <p>Find your devices, report issues and follow repairs from request to resolution.</p>
+        <h2>Keep your equipment<br/>in good working order.</h2>
+        <p>Find a device, report a fault and follow the repair from start to finish.</p>
       </div>
     </aside>
     <div className="auth-side">
