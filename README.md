@@ -2,6 +2,8 @@
 
 AssetOps tracks equipment faults from the employee report through technician assignment, repair and administrator closure. The ticket timeline records each decision alongside its author.
 
+[Download the 96-second demo](https://raw.githubusercontent.com/JLalithKumar/Auriseg-AssetOps/main/docs/demo/AssetOps-Demo.mp4) · [Chapters and replay guide](docs/13-demo.md)
+
 [API reference](docs/API.md) · [Postman collection](postman/AssetOps.postman_collection.json) · [Database and ER diagram](docs/DATABASE.md) · [Test results](docs/11-verification.md)
 
 ![Administrator dashboard with inventory and maintenance statistics](docs/screenshots/admin-dashboard.png)
