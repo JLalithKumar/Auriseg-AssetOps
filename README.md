@@ -92,3 +92,5 @@ See the [schema and ER diagram](docs/DATABASE.md) and [Phase 3 walkthrough](docs
 [Phase 10 integration review](docs/10-integration.md) maps requirements to tests, screenshots and instructions for desktop and mobile verification.
 
 [Interface walkthrough](docs/16-interface.md) covers asset lookup, the ticket tracker, and the optional Three.js scene on the sign-in page.
+
+[Ticket filters](docs/17-ticket-filters.md) · [Priority menu](docs/screenshots/priority-filter.png) · [Mobile status menu](docs/screenshots/status-filter-mobile.png)
