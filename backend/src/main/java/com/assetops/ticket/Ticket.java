@@ -35,6 +35,15 @@ public class Ticket {
 
     private Instant createdAt = Instant.now();
 
+    private Instant updatedAt = createdAt;
+
+    void recordActivity(TicketStatus next) {
+        status = next;
+        updatedAt = Instant.now();
+    }
+
+    public Instant getUpdatedAt() { return updatedAt; }
+
     protected Ticket() {}
 
     public Ticket(User reporter, Asset asset, String title, String description, Priority priority) {

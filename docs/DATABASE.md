@@ -1,6 +1,6 @@
 # AssetOps database and ER diagram
 
-[PostgreSQL schema](../backend/src/main/resources/db/migration/V1__assetops_schema.sql) · [Migration walkthrough](03-database.md)
+[PostgreSQL schema](../backend/src/main/resources/db/migration/V1__assetops_schema.sql) · [Ticket activity migration](../backend/src/main/resources/db/migration/V2__ticket_activity_time.sql) · [Migration walkthrough](03-database.md)
 
 Each line joins one parent to zero or more children. The two links between users and assignments represent different people. GitHub renders this Mermaid block as a diagram.
 
@@ -45,6 +45,7 @@ erDiagram
         varchar priority
         varchar status
         bigint version
+        timestamptz updated_at
         timestamptz created_at
     }
     assignments {

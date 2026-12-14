@@ -36,6 +36,11 @@ public class Assignment {
         this.assignedBy = assignedBy;
     }
 
+    public void end() {
+        if (endedAt != null) throw new IllegalStateException("Assignment already ended");
+        endedAt = Instant.now();
+    }
+
     public Long getId() { return id; }
     public Ticket getTicket() { return ticket; }
     public User getTechnician() { return technician; }
