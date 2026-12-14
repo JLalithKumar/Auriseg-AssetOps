@@ -1,6 +1,6 @@
 # AssetOps
 
-Local development checkpoint for the Auriseg IT asset and maintenance platform. Only service health and database connectivity are implemented so far.
+Local development checkpoint for the Auriseg IT asset and maintenance platform. The service health check and versioned PostgreSQL schema are implemented. Business screens and APIs are pending.
 
 ## Windows quick start
 
@@ -30,3 +30,5 @@ npm.cmd run dev
 Open http://127.0.0.1:5173/ and check for Services online. Stop each development server with Ctrl+C. Run docker compose stop db from the repository root to pause PostgreSQL.
 
 See [database setup](docs/01-postgresql.md) and [application walkthrough](docs/02-initialization.md).
+
+See the [schema and ER diagram](docs/DATABASE.md) and [Phase 3 walkthrough](docs/03-database.md). Flyway applies migrations at application or integration test startup. Use a development database for tests.
