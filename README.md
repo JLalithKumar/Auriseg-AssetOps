@@ -32,3 +32,5 @@ Open http://127.0.0.1:5173/ and check for Services online. Stop each development
 See [database setup](docs/01-postgresql.md) and [application walkthrough](docs/02-initialization.md).
 
 See the [schema and ER diagram](docs/DATABASE.md) and [Phase 3 walkthrough](docs/03-database.md). Flyway applies migrations at application or integration test startup. Use a development database for tests.
+
+[Phase 4 backend guide](docs/04-backend.md) covers JPA mappings, repository queries, DTOs and MVC error handling.
