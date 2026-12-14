@@ -1,25 +1,32 @@
 # AssetOps
 
-AssetOps tracks equipment faults from the employee report through technician assignment, repair and administrator closure. The ticket timeline records each decision alongside its author.
+AssetOps tracks IT equipment and maintenance requests. An employee reports a fault against a specific device, an administrator assigns a technician, and the employee can follow the repair through closure. The administrator dashboard highlights devices with repeat requests.
 
-[Download the 96-second demo](https://raw.githubusercontent.com/JLalithKumar/Auriseg-AssetOps/main/docs/demo/AssetOps-Demo.mp4) · [Chapters and replay guide](docs/13-demo.md)
+![Service overview showing ticket activity, status counts and devices with repeat requests](docs/screenshots/admin-dashboard.png)
 
-[API reference](docs/API.md) · [Postman collection](postman/AssetOps.postman_collection.json) · [Database and ER diagram](docs/DATABASE.md) · [Test results](docs/11-verification.md) · [Technical walkthrough](docs/14-walkthrough.md)
+## Run locally
 
-![Administrator dashboard with inventory and maintenance statistics](docs/screenshots/admin-dashboard.png)
+Use Windows PowerShell, Git, JDK 21 with `JAVA_HOME` set, Node.js 24 with npm, and Docker Desktop running Linux containers. The Maven wrapper is included. Allow time for the first image and dependency downloads. The default ports are 5432 for PostgreSQL, 8081 for Spring Boot and 5173 for Vite.
 
-## Run the assessment demo on Windows
-
-Install JDK 21 with JAVA_HOME set, Node.js 24 with npm, PowerShell and Docker Desktop with its Linux engine running. The first start downloads dependencies. Leave ports 5432, 8081 and 5173 free. Start in the project root.
-
-**Terminal 1** starts PostgreSQL, creates the schema and loads fictional equipment, accounts and tickets.
+**1. Get the project and start the database.** In the first PowerShell window run these commands.
 
 ```powershell
+git clone https://github.com/JLalithKumar/Auriseg-AssetOps.git
+Set-Location Auriseg-AssetOps
 .\Start-Database.ps1
+```
+
+Wait for `Database checks passed`. The script checks connectivity and runs a temporary create, read, update and delete test. It rolls the test back so the application database stays clean.
+
+**2. Start the API.** In the same window run the demo launcher. Leave it running.
+
+```powershell
 .\Start-Demo.ps1
 ```
 
-**Terminal 2** starts the interface.
+Flyway applies the schema migrations. The demo profile seeds fictional users, assets and tickets on the first run. Check [API health](http://127.0.0.1:8081/actuator/health) for `UP`.
+
+**3. Start the interface.** Open a second PowerShell window in the cloned repository root.
 
 ```powershell
 Set-Location frontend
@@ -27,70 +34,318 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Open [AssetOps](http://127.0.0.1:5173). Find the generated local password in .env.demo in the project root. This file and .env are ignored by Git. Keep them with the local database and out of screenshots.
+Open [AssetOps](http://127.0.0.1:5173/) in Chrome. Register an employee with a unique email and a password of at least 12 characters, or use a seeded account below.
 
-| Role | Email | Try this |
+### Demo accounts
+
+The seeded accounts share the password generated locally in `.env.demo` in the repository root. Read it privately before screen sharing. A newly registered employee uses the password chosen during registration.
+
+| Role | Demo email | Access |
 | --- | --- | --- |
-| Employee | employee@assetops.test | Find AO-1001 and report a charging problem |
-| Administrator | admin@assetops.test | Find the new ticket and assign Karthik Raj |
-| Technician | tech@assetops.test | Start work, add a note and resolve the issue |
-| Administrator | admin@assetops.test | Verify the repair and close the ticket |
+| Employee | `employee@assetops.test` | Browse assets, report issues and track personal requests |
+| Administrator | `admin@assetops.test` | Manage categories and assets, review all tickets, assign work and confirm closure |
+| Technician | `tech@assetops.test` | Work on tickets assigned to Karthik Raj, add notes and resolve faults |
 
-Sign out between roles or use separate browser profiles. Return to the employee view and open the timeline. For the live assessment, register your own employee first. See the [full walkthrough](docs/09-dashboards.md) and [matching SQL records](docs/07-tickets.md).
+Sign out between roles or use separate Chrome profiles. Ordinary tabs share the session. All roles can edit their own display name. Public registration creates employees only.
 
-## Design decisions
+### Configuration and startup files
 
-The React and TypeScript client uses Vite, Tailwind and TanStack Query. Spring Boot groups Java code by feature and checks permissions on the server. Controllers validate input, services manage transactions and repositories handle persistence. The browser uses a session cookie and CSRF headers.
+| File | Purpose |
+| --- | --- |
+| `compose.yaml` | Defines the PostgreSQL 17 service named `db`, the local port mapping, a readiness check and the persistent `pgdata` volume. React and Spring Boot run on the host. |
+| `Start-Database.ps1` | Creates `.env` from `.env.example` with a random database password if missing, validates Compose, starts PostgreSQL, waits for readiness and runs the database checks. |
+| `Start-Demo.ps1` | Creates `.env.demo` if missing, supplies the demo password to Spring Boot and starts the API with the Maven wrapper and the `demo` profile. |
+| `.env` | Sets `POSTGRES_DB` (assetops), `POSTGRES_USER` (assetops_local), `POSTGRES_PORT` (5432) and `POSTGRES_PASSWORD`. Spring Boot reads the same settings as Compose. |
 
-PostgreSQL enforces relationships and prevents two active assignments on the same ticket. Flyway versions the schema. A ticket stores its current state for fast listing. Separate history and assignment records preserve the sequence for review. Administrator closure is a project decision. See the [integration review](docs/10-integration.md) for coverage and [API walkthrough](docs/12-api-walkthrough.md) for the collection.
+Keep both generated files private and together with the database volume. Changing either file does not reset passwords already stored in PostgreSQL. If port 5432 is occupied, choose a free `POSTGRES_PORT` in `.env`, rerun the database launcher and restart the API.
 
-## Development without sample data
+**Stop and restart.** Press Ctrl+C in the frontend and API windows. From the repository root, run `docker compose stop db` to stop PostgreSQL while retaining its data. To resume, repeat the startup commands without cloning again. If the database does not become healthy, check `docker compose ps` and `docker compose logs db`.
 
-On a fresh database these steps start the standard profile. They do not remove previously seeded records.
+**Run without sample data.** On a fresh database, replace the demo launcher with `Set-Location backend` followed by `.\mvnw.cmd spring-boot:run`. This profile leaves existing data intact. Use the demo profile for the three-role walkthrough.
 
+## Review a maintenance request
 
+1. **Employee** — Register, sign out and sign in again. Choose **Find an asset**, search for `AO-1001`, and filter by **Laptop** and **Active**. Open the device and choose **Report issue**. Submit the blank form to see the validation messages. Add a title and description, choose **High**, submit and note the ticket ID.
+2. **Administrator** — Open **All tickets**. Filter by **Open** and **High**. Find the new ticket and assign **Karthik Raj**.
+3. **Technician** — Open **Assigned tickets**, select the same ticket and choose **Start work**. Add a progress note, describe the repair and choose **Mark resolved**.
+4. **Administrator** — Verify the result, add a closure note and choose **Close ticket**. This separates the technician's repair from administrative confirmation.
+5. **Employee** — Return to **My tickets**. Compare the five stages with **Activity history** and the SQL results below. A standalone note creates an additional event without changing the status.
 
-Use JDK 21 with JAVA_HOME set, Node.js 24 with npm, Docker Desktop in Linux container mode and PowerShell. Run each block in a separate terminal starting at the repository root.
+`OPEN` → `ASSIGNED` → `IN_PROGRESS` → `RESOLVED` → `CLOSED`
 
-### Database and API
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["Browser · React, TypeScript and Tailwind CSS"]
+    V["Vite development server · 5173"]
+    S["Spring Security · session and CSRF"]
+    C["REST controllers · validation and error handling"]
+    T["Services · role checks and transactions"]
+    R["Spring Data JPA · repositories"]
+    D["Dashboard queries · JDBC"]
+    F["Flyway · schema migrations"]
+    P[("PostgreSQL 17 · Docker Compose")]
+    UI -->|HTTP| V
+    V -->|API proxy to port 8081| S
+    S --> C
+    C --> T
+    T --> R
+    C --> D
+    R --> P
+    D --> P
+    F --> P
+```
+
+React Router handles navigation. TanStack Query keeps results separate by user and applied filters. The sign-in page loads Three.js on desktop and has a static illustration fallback.
+
+Spring Security authenticates the session. Passwords are hashed with BCrypt. The backend checks roles and record ownership before returning or changing data. For example, the server derives the reporter from the signed-in principal. The form supplies the device and issue details.
+
+A ticket stores its current status for list queries. Updates lock the ticket, check the submitted version and write the activity history in the same transaction. The database also prevents two active assignments for one ticket. A stale update returns HTTP 409 so the user can review newer changes.
+
+## Database
+
+Flyway creates six application tables from `backend/src/main/resources/db/migration/`. Hibernate validates the mappings on startup. Flyway also maintains its own migration history.
+
+### Entity relationship diagram
+
+```mermaid
+erDiagram
+    categories ||--o{ assets : groups
+    assets ||--o{ tickets : concerns
+    users ||--o{ tickets : reports
+    tickets ||--o{ assignments : receives
+    users ||--o{ assignments : technician_id
+    users ||--o{ assignments : assigned_by
+    tickets ||--o{ ticket_history : records
+    users ||--o{ ticket_history : changed_by
+    users {
+        bigint id PK
+        varchar name
+        varchar email UK
+        varchar password_hash
+        varchar role
+        timestamptz created_at
+    }
+    categories {
+        bigint id PK
+        varchar name UK
+        varchar description
+    }
+    assets {
+        bigint id PK
+        bigint category_id FK
+        varchar name
+        varchar serial_number UK
+        varchar status
+        varchar location
+        timestamptz created_at
+    }
+    tickets {
+        bigint id PK
+        bigint user_id FK
+        bigint asset_id FK
+        varchar title
+        text description
+        varchar priority
+        varchar status
+        bigint version
+        timestamptz updated_at
+        timestamptz created_at
+    }
+    assignments {
+        bigint id PK
+        bigint ticket_id FK
+        bigint technician_id FK
+        bigint assigned_by FK
+        timestamptz assigned_at
+        timestamptz ended_at
+    }
+    ticket_history {
+        bigint id PK
+        bigint ticket_id FK
+        bigint changed_by FK
+        varchar old_status
+        varchar new_status
+        text notes
+        timestamptz created_at
+    }
+```
+
+### Constraints and indexes
+
+- Email, category name and asset serial number are unique ignoring case. Foreign keys prevent deletion of referenced equipment or categories.
+- The inventory index supports category and status filters. Ticket indexes support owner, asset and status lookups.
+- The partial unique index on `assignments.ticket_id` applies when `ended_at IS NULL`. Reassignment ends the earlier assignment. Closing a ticket ends its active assignment.
+- The first history row has a null previous status. Each ticket can have only one opening event. The timeline is ordered by timestamp and then event ID.
+
+### Verify the same ticket in PostgreSQL
+
+From the repository root, open the PostgreSQL client using the default database and role. Substitute your configured values if you changed them.
 
 ```powershell
-.\Start-Database.ps1
+docker compose exec db psql -U assetops_local -d assetops
+```
+
+At the psql prompt, replace `123` with the ticket number shown in the browser. The three queries return the reporter and device, assignment periods and ordered events. Use `\q` to exit.
+
+```sql
+\set ticket_id 123
+BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
+
+SELECT t.id, t.status, t.version, u.name AS reporter, a.serial_number, c.name AS category
+FROM tickets t
+JOIN users u ON u.id = t.user_id
+JOIN assets a ON a.id = t.asset_id
+JOIN categories c ON c.id = a.category_id
+WHERE t.id = :'ticket_id'::bigint;
+
+SELECT x.ticket_id, admin.name AS assigned_by, tech.name AS technician,
+       x.assigned_at, x.ended_at, x.ended_at IS NULL AS active
+FROM assignments x
+JOIN users admin ON admin.id = x.assigned_by
+JOIN users tech ON tech.id = x.technician_id
+WHERE x.ticket_id = :'ticket_id'::bigint
+ORDER BY x.assigned_at, x.id;
+
+SELECT h.ticket_id, h.id AS event_id, u.name AS actor, h.old_status,
+       h.new_status, h.notes, h.created_at
+FROM ticket_history h
+JOIN users u ON u.id = h.changed_by
+WHERE h.ticket_id = :'ticket_id'::bigint
+ORDER BY h.created_at, h.id;
+
+COMMIT;
+```
+
+## API reference
+
+The development base URL is `http://127.0.0.1:8081/api/v1`. The health endpoint is `GET /actuator/health` outside this prefix.
+
+### Authentication and responses
+
+1. Request `GET /auth/csrf`. Retain the session cookie. For writes, send `data.token` using the header name in `data.headerName`.
+2. Send `POST /auth/login` as `application/x-www-form-urlencoded` with `email` and `password`. Use JSON for other request bodies. Fetch a fresh CSRF token after changing authentication.
+3. Check `GET /auth/me` to confirm the current user. Send `POST /auth/logout` with the current token to end the session.
+
+Successful JSON responses wrap the payload in `data`. Collection responses contain `items`, `page`, `size`, `totalElements` and `totalPages`. List requests accept `q`, zero-based `page` and `size` from 1 to 100 (default 20). For example, `GET /tickets?status=OPEN&priority=HIGH&q=battery&page=0&size=10` returns the first page of matching tickets visible to the caller.
+
+| HTTP status | Meaning |
+| --- | --- |
+| 200 / 201 | Successful read or update / new resource created |
+| 204 | Successful login, logout or deletion with an empty body |
+| 400 | Invalid input. Field errors may appear in `errors`. |
+| 401 / 403 | Sign-in required / access or CSRF check failed |
+| 404 | Record not found |
+| 409 | Conflict, including an outdated version, invalid transition or referenced record |
+
+### Account and dashboard
+
+| Method and path | Access | Input or result |
+| --- | --- | --- |
+| GET /auth/csrf | Public | Token and header name |
+| POST /auth/register | Public | name, email, password. Always creates an employee. |
+| POST /auth/login | Public | Form URL encoded email and password |
+| POST /auth/logout | Session | Ends session |
+| GET /auth/me | Signed in | id, name, email, role |
+| PATCH /users/profile | Signed in | name |
+| GET /users/technicians | Admin | Search technicians by name |
+| GET /dashboard/stats | Signed in | Role-scoped tickets, assets, daily and recurring counts. Daily counts cover seven UTC days. |
+
+### Inventory
+
+| Method and path | Access | Input or result |
+| --- | --- | --- |
+| GET /assets | Employee, admin | q searches name, serial or location. Filter categoryId and status. |
+| GET /assets/{id} | Employee, admin | Asset, category ID and name |
+| POST /assets | Admin | name, serialNumber, location, categoryId, status |
+| PUT /assets/{id} | Admin | Full asset body |
+| DELETE /assets/{id} | Admin | Blocked for referenced assets |
+| GET /categories | Employee, admin | Search by name |
+| GET /categories/{id} | Employee, admin | Category details |
+| POST /categories | Admin | name and optional description |
+| PUT /categories/{id} | Admin | Replacement name and description |
+| DELETE /categories/{id} | Admin | Blocked while assets use the category |
+
+Asset status values are ACTIVE, MAINTENANCE and RETIRED.
+
+### Maintenance
+
+| Method and path | Access | Input or result |
+| --- | --- | --- |
+| GET /tickets | Signed in | Own, currently assigned or all tickets according to role. Filter status and priority. Search title, asset or serial. |
+| POST /tickets | Employee | assetId, title, description, priority |
+| GET /tickets/{id} | Owner, assigned technician, admin | ticket, description, location, technician, history |
+| POST /tickets/{id}/assign | Admin | technicianId and version. Reassignment ends the previous assignment. |
+| POST /tickets/{id}/notes | Assigned technician | notes and version |
+| PATCH /tickets/{id}/status | Assigned technician or closing admin | status, version and optional notes |
+
+Priority is LOW, MEDIUM or HIGH.
+
+### Example ticket requests
+
+Use actual IDs from the assets and technicians endpoints. Each successful ticket write returns the updated details. Read `data.ticket.id` and pass the latest `data.ticket.version` on subsequent writes. The example assumes no intervening changes.
+
+| Actor | Method and path | JSON body |
+| --- | --- | --- |
+| Employee | POST /tickets | `{"assetId":3,"title":"Display flickers","description":"Occurs on battery power","priority":"HIGH"}` |
+| Admin | POST /tickets/{id}/assign | `{"technicianId":7,"version":0}` |
+| Technician | PATCH /tickets/{id}/status | `{"status":"IN_PROGRESS","version":1}` |
+| Technician | POST /tickets/{id}/notes | `{"notes":"Reproduced on battery","version":2}` |
+| Technician | PATCH /tickets/{id}/status | `{"status":"RESOLVED","notes":"Replaced cable and retested","version":3}` |
+| Admin | PATCH /tickets/{id}/status | `{"status":"CLOSED","notes":"Verified with employee","version":4}` |
+
+### Postman
+
+Import [the runnable collection](postman/AssetOps.postman_collection.json) and set `demoPassword` locally to the value in `.env.demo`. Leave cookies enabled and run the folders in order against a local demo database. The collection contains 33 requests and 41 assertions. It leaves a closed example ticket for inspection.
+
+## Automated checks
+
+Use a development database. Start the demo and frontend first. In a third PowerShell window at the repository root run the following commands.
+
+```powershell
 Set-Location backend
 .\mvnw.cmd test
-.\mvnw.cmd spring-boot:run
-```
-
-Check http://127.0.0.1:8081/actuator/health for UP. Tests use the local database. For direct IntelliJ runs use backend as working directory and add -Duser.timezone=UTC to VM options.
-
-### Frontend
-
-```powershell
-Set-Location frontend
-npm.cmd ci
+Set-Location ..\frontend
 npm.cmd run lint
 npm.cmd run build
-npm.cmd run dev
+npm.cmd run test:e2e
+$env:MOBILE_TEST = '1'
+npm.cmd run test:e2e
+Remove-Item Env:MOBILE_TEST
 ```
 
-Open http://127.0.0.1:5173/ and sign in or create an employee account. Stop each development server with Ctrl+C. Run docker compose stop db from the repository root to pause PostgreSQL.
+The browser tests use Chrome. Confirm the employee and handoff scenarios both run at each width. The handoff test skips if `.env.demo` is missing. It checks inventory CRUD, role transitions and the matching PostgreSQL history.
 
-See [database setup](docs/01-postgresql.md) and [application walkthrough](docs/02-initialization.md).
+## Screenshots
 
-See the [schema and ER diagram](docs/DATABASE.md) and [Phase 3 walkthrough](docs/03-database.md). Flyway applies migrations at application or integration test startup. Use a development database for tests.
+| Employee dashboard | Inventory and asset search |
+| --- | --- |
+| ![Employee dashboard](docs/screenshots/employee-dashboard.png) | ![Inventory and asset search](docs/screenshots/asset-inventory.png) |
 
-[Phase 4 backend guide](docs/04-backend.md) covers JPA mappings, repository queries, DTOs and MVC error handling.
+| Asset details | Request validation |
+| --- | --- |
+| ![Asset details](docs/screenshots/asset-detail.png) | ![Request validation](docs/screenshots/request-validation.png) |
 
-[Phase 5 authentication API and learning guide](docs/05-authentication.md) includes the session, CSRF and profile request sequence.
+| Ticket queue | Technician assignment |
+| --- | --- |
+| ![Ticket queue](docs/screenshots/ticket-queue.png) | ![Technician assignment](docs/screenshots/ticket-assignment.png) |
 
-[Phase 6 inventory API and learning guide](docs/06-inventory.md) includes CRUD examples, role permissions, pagination and filters.
+| Technician dashboard | Repair update |
+| --- | --- |
+| ![Technician dashboard](docs/screenshots/technician-dashboard.png) | ![Repair update](docs/screenshots/technician-update.png) |
 
-[Phase 7 maintenance API guide](docs/07-tickets.md) covers assignment, progress notes, history and concurrent updates.
+| Activity history | Priority filter |
+| --- | --- |
+| ![Activity history](docs/screenshots/ticket-history.png) | ![Priority filter](docs/screenshots/priority-filter.png) |
 
-[Phase 8 React walkthrough](docs/08-frontend.md) includes the employee browser test and desktop and mobile screenshots.
+<details>
+<summary>Sign-in page and mobile layouts</summary>
 
-[Phase 10 integration review](docs/10-integration.md) maps requirements to tests, screenshots and instructions for desktop and mobile verification.
+![Desktop sign-in](docs/screenshots/sign-in-desktop.png)
 
-[Interface walkthrough](docs/16-interface.md) covers asset lookup, the ticket tracker, and the optional Three.js scene on the sign-in page.
+| Sign in | Dashboard | Ticket filters |
+| --- | --- | --- |
+| ![Mobile sign-in](docs/screenshots/sign-in-mobile.png) | ![Mobile dashboard](docs/screenshots/admin-mobile.png) | ![Mobile status menu](docs/screenshots/status-filter-mobile.png) |
 
-[Ticket filters](docs/17-ticket-filters.md) · [Priority menu](docs/screenshots/priority-filter.png) · [Mobile status menu](docs/screenshots/status-filter-mobile.png)
+</details>
