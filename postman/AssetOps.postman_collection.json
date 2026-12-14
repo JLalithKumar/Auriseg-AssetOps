@@ -1,0 +1,960 @@
+{
+  "info": {
+    "name": "AssetOps · Maintenance walkthrough",
+    "description": "Run all folders in order against the local demo. Set demoPassword locally. Each run creates one closed demo ticket.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8081/api/v1"
+    },
+    {
+      "key": "demoPassword",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1 · Employee reports a fault",
+      "item": [
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh CSRF returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"csrf\",result.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "employee@assetops.test",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{demoPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sign in as employee returns 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh CSRF returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"csrf\",result.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Get profile returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find demo laptop",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/assets?q=AO-1001&status=ACTIVE"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Find demo laptop returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"assetId\",result.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read device",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/assets/{{assetId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Read device returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Report issue",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/tickets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assetId\": {{assetId}},\n  \"title\": \"Power adapter intermittent\",\n  \"description\": \"Power indicator flickers during charging.\",\n  \"priority\": \"HIGH\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Report issue returns 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.test(\"Verify OPEN\",()=>pm.expect(result.ticket.status).to.equal(\"OPEN\"));",
+                  "pm.variables.set(\"version\",result.ticket.version);",
+                  "pm.variables.set(\"ticketId\",result.ticket.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sign out returns 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 · Administrator assigns the request",
+      "item": [
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh CSRF returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"csrf\",result.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "admin@assetops.test",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{demoPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sign in as admin returns 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh CSRF returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"csrf\",result.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Review totals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/dashboard/stats"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Review totals returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Review open queue",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/tickets?status=OPEN&priority=HIGH"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Review open queue returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find technician",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/users/technicians?q=Karthik"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Find technician returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"techId\",result.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assign technician",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/tickets/{{ticketId}}/assign",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"technicianId\": {{techId}},\n  \"version\": {{version}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Assign technician returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.test(\"Verify ASSIGNED\",()=>pm.expect(result.ticket.status).to.equal(\"ASSIGNED\"));",
+                  "pm.variables.set(\"version\",result.ticket.version);",
+                  "pm.variables.set(\"ticketId\",result.ticket.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sign out returns 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 · Technician repairs the device",
+      "item": [
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh CSRF returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"csrf\",result.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as tech",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "tech@assetops.test",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{demoPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sign in as tech returns 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh CSRF returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"csrf\",result.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Advance to IN_PROGRESS",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/tickets/{{ticketId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\",\n  \"notes\": \"Checking connections.\",\n  \"version\": {{version}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Advance to IN_PROGRESS returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.test(\"Verify IN_PROGRESS\",()=>pm.expect(result.ticket.status).to.equal(\"IN_PROGRESS\"));",
+                  "pm.variables.set(\"version\",result.ticket.version);",
+                  "pm.variables.set(\"ticketId\",result.ticket.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/tickets/{{ticketId}}/notes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Tested a spare adapter.\",\n  \"version\": {{version}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Record note returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.test(\"Verify IN_PROGRESS\",()=>pm.expect(result.ticket.status).to.equal(\"IN_PROGRESS\"));",
+                  "pm.variables.set(\"version\",result.ticket.version);",
+                  "pm.variables.set(\"ticketId\",result.ticket.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Advance to RESOLVED",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/tickets/{{ticketId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"RESOLVED\",\n  \"notes\": \"Replaced the faulty adapter.\",\n  \"version\": {{version}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Advance to RESOLVED returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.test(\"Verify RESOLVED\",()=>pm.expect(result.ticket.status).to.equal(\"RESOLVED\"));",
+                  "pm.variables.set(\"version\",result.ticket.version);",
+                  "pm.variables.set(\"ticketId\",result.ticket.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sign out returns 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 · Administrator confirms resolution",
+      "item": [
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh CSRF returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"csrf\",result.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "admin@assetops.test",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{demoPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sign in as admin returns 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh CSRF returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"csrf\",result.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Advance to CLOSED",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/tickets/{{ticketId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CLOSED\",\n  \"notes\": \"Employee confirmed charging is stable.\",\n  \"version\": {{version}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Advance to CLOSED returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.test(\"Verify CLOSED\",()=>pm.expect(result.ticket.status).to.equal(\"CLOSED\"));",
+                  "pm.variables.set(\"version\",result.ticket.version);",
+                  "pm.variables.set(\"ticketId\",result.ticket.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sign out returns 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 · Employee reviews history",
+      "item": [
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh CSRF returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"csrf\",result.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "employee@assetops.test",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{demoPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sign in as employee returns 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refresh CSRF returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.variables.set(\"csrf\",result.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/tickets/{{ticketId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Verify history returns 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { throw new Error(\"Unexpected HTTP response\"); }",
+                  "const result = pm.response.json().data;",
+                  "pm.test(\"Verify CLOSED\",()=>pm.expect(result.ticket.status).to.equal(\"CLOSED\"));",
+                  "pm.variables.set(\"version\",result.ticket.version);",
+                  "pm.variables.set(\"ticketId\",result.ticket.id);",
+                  "pm.test(\"All six events\",()=>pm.expect(result.history.map(e=>e.newStatus)).to.eql([\"OPEN\",\"ASSIGNED\",\"IN_PROGRESS\",\"IN_PROGRESS\",\"RESOLVED\",\"CLOSED\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sign out returns 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) { throw new Error(\"Unexpected HTTP response\"); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
