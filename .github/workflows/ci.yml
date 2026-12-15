@@ -96,13 +96,18 @@ jobs:
 
       - name: Save tested images for release
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: docker save assetops-api:$IMAGE_TAG assetops-web:$IMAGE_TAG -o "$RUNNER_TEMP/images.tar"
+        run: |
+          cd "$RUNNER_TEMP"
+          docker save assetops-api:$IMAGE_TAG assetops-web:$IMAGE_TAG -o images.tar
+          sha256sum images.tar | tee images.sha256 >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: tested-images
-          path: ${{ runner.temp }}/images.tar
+          path: |
+            ${{ runner.temp }}/images.tar
+            ${{ runner.temp }}/images.sha256
           retention-days: 1
           if-no-files-found: error
 
@@ -124,6 +129,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          sha256sum -c images.sha256
           docker load -i images.tar
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
