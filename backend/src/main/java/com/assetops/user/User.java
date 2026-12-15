@@ -5,6 +5,7 @@ import java.time.Instant;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users")
 public class User {
     @Id
@@ -35,6 +36,8 @@ public class User {
     public void rename(String name) {
         this.name = name.strip();
     }
+
+    void changeRole(Role next) { this.role = next; }
 
     public Long getId() { return id; }
     public String getName() { return name; }

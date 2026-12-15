@@ -114,7 +114,7 @@ public class TicketService {
         check(t.getVersion() == version, "Refresh the ticket");
         check(t.getStatus() == OPEN || t.getStatus() == ASSIGNED || t.getStatus() == IN_PROGRESS,
                 "Ticket is no longer assignable");
-        var tech = users.findById(technicianId).orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
+        var tech = users.lockById(technicianId).orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
         if (tech.getRole() != TECHNICIAN) throw new ResponseStatusException(BAD_REQUEST, "Select a technician");
         var old = active(t);
         check(!assigned(old, tech), "Technician already assigned");

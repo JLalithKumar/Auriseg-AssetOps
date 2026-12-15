@@ -99,6 +99,8 @@ class TicketWorkflowTests {
         send(owner, assign(path, first, 0)).andExpect(status().isForbidden());
         send(admin, assign(path, owner, 0)).andExpect(status().isBadRequest());
         send(admin, assign(path, first, 0)).andExpect(jsonPath("$.data.ticket.version").value(1));
+        send(admin, patch("/api/v1/admin/users/" + first.id() + "/role").content("{\"role\":\"EMPLOYEE\"}"))
+                .andExpect(status().isConflict());
         send(admin, assign(path, second, 0)).andExpect(status().isConflict());
         send(first, change(path, "RESOLVED", 1)).andExpect(status().isConflict());
         send(first, change(path, "IN_PROGRESS", 1)).andExpect(status().isOk());

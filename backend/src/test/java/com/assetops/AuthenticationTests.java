@@ -103,6 +103,45 @@ class AuthenticationTests {
     }
 
     @Test
+    void roleAdministration(@Autowired org.springframework.jdbc.core.JdbcTemplate db) throws Exception {
+        var admin = users.save(new User("Admin", email, encoder.encode(password), Role.ADMIN));
+        var other = users.save(new User("Owner", "other-"+email, "unused", Role.ADMIN));
+        var employee = users.save(new User("Candidate", "new-"+email, "unused", Role.EMPLOYEE));
+        login();
+        String path = "/api/v1/admin/users";
+        mvc.perform(get(path).session(session).param("q", "NEW-"+email).param("role", "EMPLOYEE"))
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].passwordHash").doesNotExist());
+        mvc.perform(patch(path + "/" + employee.getId() + "/role").session(session))
+                .andExpect(status().isForbidden());
+        roleChange(employee, "ADMIN").andExpect(status().isForbidden());
+        roleChange(admin, "EMPLOYEE").andExpect(status().isForbidden());
+        roleChange(other, "TECHNICIAN").andExpect(status().isForbidden());
+        roleChange(employee, "TECHNICIAN").andExpect(jsonPath("$.data.role").value("TECHNICIAN"));
+        roleChange(employee, "TECHNICIAN").andExpect(status().isConflict());
+        roleChange(employee, "EMPLOYEE").andExpect(jsonPath("$.data.role").value("EMPLOYEE"));
+        assertThat(db.queryForObject("select count(*) from user_role_history where changed_by=? and user_id=?",
+                Integer.class, admin.getId(), employee.getId())).isEqualTo(2);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions roleChange(User target, String role) throws Exception {
+        return mvc.perform(patch("/api/v1/admin/users/" + target.getId() + "/role").session(session)
+                .header("X-CSRF-TOKEN", token).contentType("application/json")
+                .content("{\"role\":\"" + role + "\"}"));
+    }
+
+    @Test
+    void rejectsNonAdminAndExpiresStaleSession(@Autowired org.springframework.jdbc.core.JdbcTemplate db) throws Exception {
+        var user = users.save(new User("New", email, encoder.encode(password), Role.EMPLOYEE));
+        login();
+        mvc.perform(get("/api/v1/admin/users").session(session)).andExpect(status().isForbidden());
+        roleChange(user, "TECHNICIAN").andExpect(status().isForbidden());
+        db.update("update users set role='TECHNICIAN' where id=?", user.getId());
+        mvc.perform(get(AUTH + "me").session(session)).andExpect(status().isUnauthorized());
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
     void technicianAccess() throws Exception {
         users.save(new User("Tech", email, encoder.encode(password), Role.TECHNICIAN));
         login();
