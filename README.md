@@ -355,6 +355,16 @@ The base file `compose.app.yaml` keeps the API and database internal and binds N
 
 **GitHub Actions** runs on pushes and pull requests to main. It provisions disposable PostgreSQL, verifies the API with Maven, lints and builds React, builds both images, checks health, direct browser routes and authentication, then runs the desktop and mobile browser suites. Skipped browser tests fail the job. The workflow removes its own disposable stack after the run. The verification job has read-only repository access. After a successful push or manual run on main, a separate job publishes the tested images to GitHub Container Registry and verifies both by digest. Pull requests skip publication. The release artifact contains a release.env file with API_IMAGE and WEB_IMAGE for compose.release.yaml. The workflow never deploys to AWS.
 
+## Isolated assessment database
+
+Use `compose.assessment.yaml` for a temporary review with fictional users. It runs an independent Compose project named `assetops-assessment`. Its PostgreSQL database is `assetops_demo`, its data lives on a separate volume, and only the Nginx service binds to host loopback at port 18081. The original `assetops` database is never connected to this stack. To avoid a host port conflict, stop any previous assessment stack using this port first.
+
+1. Build the runtime images as described above or load a tested release. Give the API and web images a matching, separate tag, for example `assetops-api:assessment` and `assetops-web:assessment`.
+2. In a private, ignored `.env.assessment` file set `ASSESSMENT_TAG` to the matching tag. Generate separate random values for `DEMO_DB_PASSWORD` and `ASSETOPS_DEMO_PASSWORD` (at least 16 characters). Retain this file with the assessment volume and keep it out of screenshots.
+3. Run `docker compose --env-file .env.assessment -f compose.assessment.yaml up -d --no-build --wait`. Place an HTTPS proxy in front of the loopback endpoint. The demo uses secure session cookies. Never publish the database or API ports.
+4. Sign in with one of the five seeded accounts using the generated assessment login password, or register your own fictional employee. The fresh database contains one administrator, two technicians, two employees, five categories, twenty assets and eighteen tickets. Subsequent starts preserve changes. The shared sample password is suitable only for a controlled demonstration.
+5. Run `docker compose --env-file .env.assessment -f compose.assessment.yaml stop` after the review. The service containers remain stopped across host restarts until explicitly started.
+
 ## Automated checks
 
 Use a development database. Start the demo and frontend first. In a third PowerShell window at the repository root run the following commands.

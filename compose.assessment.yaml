@@ -1,0 +1,52 @@
+name: assetops-assessment
+services:
+  db:
+    image: postgres:17
+    restart: "no"
+    environment:
+      POSTGRES_DB: assetops_demo
+      POSTGRES_USER: assetops_demo
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?Set DEMO_DB_PASSWORD}
+    volumes:
+      - assessment_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  api:
+    image: assetops-api:${ASSESSMENT_TAG:?Set ASSESSMENT_TAG}
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/assetops_demo
+      SPRING_DATASOURCE_USERNAME: assetops_demo
+      SPRING_DATASOURCE_PASSWORD: ${DEMO_DB_PASSWORD:?Set DEMO_DB_PASSWORD}
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: 5
+      SESSION_COOKIE_SECURE: "true"
+      SPRING_PROFILES_ACTIVE: demo
+      ASSETOPS_DEMO_PASSWORD: ${ASSETOPS_DEMO_PASSWORD:?Set ASSETOPS_DEMO_PASSWORD}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 15s
+  web:
+    image: assetops-web:${ASSESSMENT_TAG:?Set ASSESSMENT_TAG}
+    restart: "no"
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18081:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+volumes:
+  assessment_data:
