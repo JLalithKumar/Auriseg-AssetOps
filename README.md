@@ -4,6 +4,8 @@ AssetOps tracks IT equipment and maintenance requests. An employee reports a fau
 
 ![Service overview showing ticket activity, status counts and devices with repeat requests](docs/screenshots/admin-dashboard.png)
 
+[Run locally](#run-locally) · [Architecture](#architecture) · [Database and ER diagram](#database) · [API reference](#api-reference) · [AWS deployment](#aws-deployment) · [Screenshots](#screenshots)
+
 ## Run locally
 
 Use Windows PowerShell, Git, JDK 21 with `JAVA_HOME` set, Node.js 24 with npm, and Docker Desktop running Linux containers. The Maven wrapper is included. Allow time for the first image and dependency downloads. The default ports are 5432 for PostgreSQL, 8081 for Spring Boot and 5173 for Vite.
@@ -92,27 +94,7 @@ The script takes a transaction lock and promotes exactly one matching employee o
 
 ## Architecture
 
-```mermaid
-flowchart TD
-    UI["Browser · React, TypeScript and Tailwind CSS"]
-    V["Vite development server · 5173"]
-    S["Spring Security · session and CSRF"]
-    C["REST controllers · validation and error handling"]
-    T["Services · role checks and transactions"]
-    R["Spring Data JPA · repositories"]
-    D["Dashboard queries · JDBC"]
-    F["Flyway · schema migrations"]
-    P[("PostgreSQL 17 · Docker Compose")]
-    UI -->|HTTP| V
-    V -->|API proxy to port 8081| S
-    S --> C
-    C --> T
-    T --> R
-    C --> D
-    R --> P
-    D --> P
-    F --> P
-```
+![Request flow and the five ticket stages](diagrams/architecture.png)
 
 React Router handles navigation. TanStack Query keeps results separate by user and applied filters. The sign-in page loads Three.js on desktop and has a static illustration fallback.
 
@@ -126,78 +108,7 @@ Flyway creates seven application tables from `backend/src/main/resources/db/migr
 
 ### Entity relationship diagram
 
-```mermaid
-erDiagram
-    categories ||--o{ assets : groups
-    assets ||--o{ tickets : concerns
-    users ||--o{ tickets : reports
-    tickets ||--o{ assignments : receives
-    users ||--o{ assignments : technician_id
-    users ||--o{ assignments : assigned_by
-    tickets ||--o{ ticket_history : records
-    users ||--o{ ticket_history : changed_by
-    users ||--o{ user_role_history : target
-    users |o--o{ user_role_history : changed_by
-    user_role_history {
-        bigint id PK
-        bigint user_id FK
-        bigint changed_by FK
-        varchar previous_role
-        varchar new_role
-        timestamptz changed_at
-    }
-    users {
-        bigint id PK
-        varchar name
-        varchar email UK
-        varchar password_hash
-        varchar role
-        timestamptz created_at
-    }
-    categories {
-        bigint id PK
-        varchar name UK
-        varchar description
-    }
-    assets {
-        bigint id PK
-        bigint category_id FK
-        varchar name
-        varchar serial_number UK
-        varchar status
-        varchar location
-        timestamptz created_at
-    }
-    tickets {
-        bigint id PK
-        bigint user_id FK
-        bigint asset_id FK
-        varchar title
-        text description
-        varchar priority
-        varchar status
-        bigint version
-        timestamptz updated_at
-        timestamptz created_at
-    }
-    assignments {
-        bigint id PK
-        bigint ticket_id FK
-        bigint technician_id FK
-        bigint assigned_by FK
-        timestamptz assigned_at
-        timestamptz ended_at
-    }
-    ticket_history {
-        bigint id PK
-        bigint ticket_id FK
-        bigint changed_by FK
-        varchar old_status
-        varchar new_status
-        text notes
-        timestamptz created_at
-    }
-```
+![Entity relationship diagram for the seven PostgreSQL tables](diagrams/database.png)
 
 ### Constraints and indexes
 
@@ -247,6 +158,16 @@ COMMIT;
 ```
 
 ## API reference
+
+The [OpenAPI 3.0.3 contract](api/openapi.json) documents 26 application operations and the health check. To browse the schemas and status codes in Swagger UI, run the following in PowerShell from the repository root. Node.js 24 and npm are sufficient. The first command installs only documentation dependencies.
+
+```powershell
+npm.cmd --prefix api ci --ignore-scripts
+npm.cmd --prefix api run build
+Start-Process .\api\AssetOps-Swagger.html
+```
+
+The generated file works offline. Live requests are disabled in the viewer. Use the Postman collection below to exercise login, session cookies, CSRF and the ticket workflow against a local database. The OpenAPI file is maintained alongside the controllers. No Swagger endpoint is exposed on the deployed application.
 
 The development base URL is `http://127.0.0.1:8081/api/v1`. The health endpoint is `GET /actuator/health` outside this prefix.
 
@@ -354,6 +275,16 @@ This stack has its own PostgreSQL volume. Use the seeded accounts or register a 
 The base file `compose.app.yaml` keeps the API and database internal and binds Nginx to the host loopback address. It expects HTTPS termination for secure session cookies. The local-only `compose.demo.yaml` override enables demo accounts, uses HTTP cookies for localhost and exposes PostgreSQL on loopback port 55433 for browser tests. Keep this override off public hosts.
 
 **GitHub Actions** runs on pushes and pull requests to main. It provisions disposable PostgreSQL, verifies the API with Maven, lints and builds React, builds both images, checks health, direct browser routes and authentication, then runs the desktop and mobile browser suites. Skipped browser tests fail the job. The workflow removes its own disposable stack after the run. The verification job has read-only repository access. After a successful push or manual run on main, a separate job publishes the tested images to GitHub Container Registry and verifies both by digest. Pull requests skip publication. The release artifact contains a release.env file with API_IMAGE and WEB_IMAGE for compose.release.yaml. The workflow never deploys to AWS.
+
+## AWS deployment
+
+![CloudFront to Nginx, Spring Boot and PostgreSQL on one Sydney EC2 instance](diagrams/aws.png)
+
+The assessment was tested in Sydney on one Linux t3.small instance with a 20 GiB gp3 disk. CloudFront provides HTTPS to the browser. The origin connection uses HTTP on port 8088 with a security group restricted to the CloudFront origin-facing prefix list. Nginx checks the distribution hostname and forwards requests to the web container on loopback. CloudFront forwards cookies, query parameters and request headers with caching disabled. PostgreSQL and the API have no public ports.
+
+GitHub Actions verifies and publishes images. The demonstration uses an operator-initiated deployment through Systems Manager. Tested runtime images were transferred as a checksum-verified archive, then started with Compose. This is a temporary environment for fictional data. Encrypt the origin connection and replace shared demo credentials before handling real user information.
+
+A systemd timer stops the instance one hour after boot, including during active sessions. The public endpoint can time out while the host is stopped. After a restart, the operator checks the origin DNS, opens the demo and verifies the web page, health response and signed-out API response. The local instructions above work independently of AWS.
 
 ## Isolated assessment database
 
