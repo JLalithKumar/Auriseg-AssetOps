@@ -1,0 +1,10 @@
+# Local development and CI only. Keep this override off the public host.
+services:
+  db:
+    ports:
+      - "127.0.0.1:${TEST_DB_PORT:-55433}:5432"
+  api:
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      ASSETOPS_DEMO_PASSWORD: ${ASSETOPS_DEMO_PASSWORD:?Set a temporary demo password}
+      SESSION_COOKIE_SECURE: "false"
