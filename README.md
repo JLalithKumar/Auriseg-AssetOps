@@ -323,7 +323,7 @@ This stack has its own PostgreSQL volume. Use the seeded accounts or register a 
 
 The base file `compose.app.yaml` keeps the API and database internal and binds Nginx to the host loopback address. It expects HTTPS termination for secure session cookies. The local-only `compose.demo.yaml` override enables demo accounts, uses HTTP cookies for localhost and exposes PostgreSQL on loopback port 55433 for browser tests. Keep this override off public hosts.
 
-**GitHub Actions** runs on pushes and pull requests to main. It provisions disposable PostgreSQL, verifies the API with Maven, lints and builds React, builds both images, checks health, direct browser routes and authentication, then runs the desktop and mobile browser suites. Skipped browser tests fail the job. The workflow removes its own disposable stack after the run. It has read-only repository access and does not publish images or deploy to AWS.
+**GitHub Actions** runs on pushes and pull requests to main. It provisions disposable PostgreSQL, verifies the API with Maven, lints and builds React, builds both images, checks health, direct browser routes and authentication, then runs the desktop and mobile browser suites. Skipped browser tests fail the job. The workflow removes its own disposable stack after the run. The verification job has read-only repository access. After a successful push or manual run on main, a separate job publishes the tested images to GitHub Container Registry and verifies both by digest. Pull requests skip publication. The release artifact contains a release.env file with API_IMAGE and WEB_IMAGE for compose.release.yaml. The workflow never deploys to AWS.
 
 ## Automated checks
 

@@ -1,0 +1,6 @@
+# Use with compose.app.yaml and the release.env produced by CI.
+services:
+  api:
+    image: ${API_IMAGE:?Supply the tested API digest}
+  web:
+    image: ${WEB_IMAGE:?Supply the tested web digest}

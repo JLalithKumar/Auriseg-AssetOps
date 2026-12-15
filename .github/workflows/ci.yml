@@ -93,3 +93,56 @@ jobs:
           if [ -s .env.demo ]; then
             docker compose down --volumes --remove-orphans
           fi
+
+      - name: Save tested images for release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: docker save assetops-api:$IMAGE_TAG assetops-web:$IMAGE_TAG -o "$RUNNER_TEMP/images.tar"
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: tested-images
+          path: ${{ runner.temp }}/images.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-images
+
+      - name: Publish and verify both release images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          docker load -i images.tar
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for component in api web; do
+            source="assetops-$component:$GITHUB_SHA"
+            repo="ghcr.io/${GITHUB_REPOSITORY,,}-$component"
+            docker tag "$source" "$repo:$GITHUB_SHA"
+            docker push "$repo:$GITHUB_SHA"
+            digest=$(docker buildx imagetools inspect "$repo:$GITHUB_SHA" --format '{{.Manifest.Digest}}')
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            docker pull "$repo@$digest"
+            test "$(docker inspect -f '{{.Id}}' "$source")" = "$(docker inspect -f '{{.Id}}' "$repo@$digest")"
+            echo "${component^^}_IMAGE=$repo@$digest" >> release.env
+          done
+          cat release.env
+          cat release.env >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.sha }}
+          path: release.env
+          if-no-files-found: error
