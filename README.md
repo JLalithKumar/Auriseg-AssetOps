@@ -299,6 +299,32 @@ Use actual IDs from the assets and technicians endpoints. Each successful ticket
 
 Import [the runnable collection](postman/AssetOps.postman_collection.json) and set `demoPassword` locally to the value in `.env.demo`. Leave cookies enabled and run the folders in order against a local demo database. The collection contains 33 requests and 41 assertions. It leaves a closed example ticket for inspection.
 
+## Optional container demo and continuous integration
+
+The quick start above remains the simplest way to run the project. To test the packaged app instead, use the existing local `.env` and `.env.demo` from the first demo run. Keep Docker Desktop running. These commands build the application on the host, so the final images only need a Java runtime and Nginx. Run from the repository root in PowerShell.
+
+```powershell
+Set-Location backend
+.\mvnw.cmd -DskipTests package
+Set-Location ..\frontend
+npm.cmd ci
+npm.cmd run build -- --assetsDir static
+Set-Location ..
+$env:ASSETOPS_DEMO_PASSWORD = (Get-Content .env.demo -Raw).Trim()
+$env:APP_PORT = '18080'
+$stack = @('compose', '-p', 'assetops-verify18', '-f', 'compose.app.yaml', '-f', 'compose.demo.yaml')
+docker @stack up --build -d --wait --wait-timeout 240
+docker @stack ps
+```
+
+Open [the container demo](http://127.0.0.1:18080/) when all three services are healthy. Nginx serves the compiled React interface, forwards API traffic to Spring Boot and handles direct links to ticket and asset pages. Bundles use `/static/` to keep the `/assets` page available to React Router.
+
+This stack has its own PostgreSQL volume. Use the seeded accounts or register a new employee here. Local records from the quick start stay in the original database. In the same terminal, run `docker @stack stop` to stop the demo and `docker @stack start` to resume it. Keep the volume to retain records. Close the terminal when finished to discard the temporary environment variables.
+
+The base file `compose.app.yaml` keeps the API and database internal and binds Nginx to the host loopback address. It expects HTTPS termination for secure session cookies. The local-only `compose.demo.yaml` override enables demo accounts, uses HTTP cookies for localhost and exposes PostgreSQL on loopback port 55433 for browser tests. Keep this override off public hosts.
+
+**GitHub Actions** runs on pushes and pull requests to main. It provisions disposable PostgreSQL, verifies the API with Maven, lints and builds React, builds both images, checks health, direct browser routes and authentication, then runs the desktop and mobile browser suites. Skipped browser tests fail the job. The workflow removes its own disposable stack after the run. It has read-only repository access and does not publish images or deploy to AWS.
+
 ## Automated checks
 
 Use a development database. Start the demo and frontend first. In a third PowerShell window at the repository root run the following commands.
