@@ -84,7 +84,7 @@ jobs:
             if [ "$viewport" = mobile ]; then export MOBILE_TEST=1; fi
             report="$RUNNER_TEMP/$viewport.json"
             PLAYWRIGHT_JSON_OUTPUT_FILE="$report" npm run test:e2e -- --reporter=list,json
-            jq -e '.stats.expected >= 2 and .stats.skipped == 0 and .stats.unexpected == 0' "$report"
+            jq -e '.stats.expected >= 3 and .stats.skipped == 0 and .stats.unexpected == 0' "$report"
           done
 
       - name: Remove the disposable CI stack

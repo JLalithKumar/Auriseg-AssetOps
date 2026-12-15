@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Users } from './features/Users'
 import { Dashboard } from './features/Dashboard'
 import { Categories, InventoryForm } from './features/Management'
-import { LayoutDashboard, Tags, Monitor, LogOut, Ticket, UserRound } from 'lucide-react'
+import { LayoutDashboard, Tags, Monitor, LogOut, Ticket, UserRound, UsersRound } from 'lucide-react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { api, currentUser, type Profile } from './lib/api'
 import { Brand, Failure, Loading } from './ui'
@@ -45,6 +46,7 @@ function WorkspaceContent({ user }: { user: Profile }) {
         <NavLink to="/tickets"><Ticket />{tickets}</NavLink>
         {!tech && <NavLink to="/assets"><Monitor />Assets</NavLink>}
         {admin && <NavLink to="/categories"><Tags />Categories</NavLink>}
+        {admin && <NavLink to="/users"><UsersRound />Users</NavLink>}
         <NavLink to="/profile"><UserRound />Profile</NavLink>
       </nav>
       <div className="identity"><span>{user.name.trim().split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()}</span>
@@ -57,6 +59,7 @@ function WorkspaceContent({ user }: { user: Profile }) {
       <Routes>
         <Route path="/dashboard" element={<Dashboard user={user} />} />
         {admin && <>
+          <Route path="/users" element={<Users />} />
           <Route path="/categories" element={<Categories />} />
           {["new", ":id/edit"].map(path => <Route key={path} path={"/categories/"+path} element={<InventoryForm asset={false} />} />)}
           {["new", ":id/edit"].map(path => <Route key={path} path={"/assets/"+path} element={<InventoryForm asset />} />)}

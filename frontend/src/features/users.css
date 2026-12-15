@@ -1,0 +1,26 @@
+.people-tools { display:grid; grid-template-columns:1fr minmax(11rem,20%); gap:.8rem; margin-bottom:1rem; }
+.people-tools select { padding-inline:1rem 2rem; }
+.people-heading { background:#f7faf9; font-weight:700; color:var(--muted); border-bottom:1px solid #e1ebe8; padding:.8rem 1.3rem; font-size:.83rem; }
+.people li { display:grid; grid-template-columns:minmax(0,1fr) 10rem 12rem; align-items:center; padding:1.1rem 1.3rem; gap:1rem; }
+.person, .role-dialog, .role-notice { overflow-wrap:anywhere; }
+.person small { margin-top:.25rem; }
+.access,.protected,.role-notice { display:flex; align-items:center; gap:.4rem; font-weight:700; }
+.access { justify-self:start; padding:.35rem .65rem; border-radius:2rem; background:#edf2f5; color:#385261; font-size:.8rem; }
+.access.TECHNICIAN { color:#1e5796; background:#e8f2ff; }
+.access.ADMIN,.role-notice { color:#075c50; background:#e4f7ef; }
+.protected,.people li button { justify-self:end; font-size:.86rem; }
+.protected { color:var(--muted); }
+.people li button { border:1px solid #b6d9d2; padding:.6rem .85rem; border-radius:.65rem; }
+.people li button:hover { background:#e4f7ef; }
+.role-notice { padding:.9rem 1rem; margin-bottom:1rem; border-radius:.65rem; }
+.role-notice svg { flex-shrink:0; }
+.role-dialog { margin:auto; border:none; border-radius:1.1rem; width:min(92vw,27rem); padding:1.6rem; color:#173339; box-shadow:0 18px 70px #031c2340; }
+.role-dialog::backdrop { background:#061f29a6; }
+.role-dialog h2 { font-size:1.3rem; font-weight:800; }
+.role-dialog p { margin:1.2rem 0; }
+@media(max-width:750px) {
+  .people-tools,.people li { grid-template-columns:1fr; gap:.7rem; }
+  .people li { padding:1rem; }
+  .protected,.people li button { justify-self:start; }
+  .rail nav:has(a[href="/users"]) { display:grid; grid-template-columns:repeat(3,1fr); gap:.1rem; }
+}
