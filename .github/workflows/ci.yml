@@ -1,0 +1,95 @@
+name: AssetOps CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assetops-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      COMPOSE_PROJECT_NAME: assetops-ci
+      COMPOSE_FILE: compose.app.yaml:compose.demo.yaml
+      POSTGRES_PORT: "55433"
+      TEST_DB_PORT: "55433"
+      APP_PORT: "18080"
+      ASSETOPS_TEST_PORT: "18080"
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Prepare a disposable database and demo accounts
+        run: |
+          umask 077
+          db_password=$(openssl rand -hex 32)
+          demo_password=$(openssl rand -hex 16)
+          echo "::add-mask::$db_password"
+          echo "::add-mask::$demo_password"
+          printf 'POSTGRES_USER=assetops_ci\nPOSTGRES_DB=assetops_ci\nPOSTGRES_PASSWORD=%s\n' "$db_password" > .env
+          printf '%s\n' "$demo_password" > .env.demo
+          echo "ASSETOPS_DEMO_PASSWORD=$demo_password" >> "$GITHUB_ENV"
+
+      - name: Start PostgreSQL
+        run: |
+          docker compose config --quiet
+          docker compose up -d --wait --wait-timeout 120 db
+
+      - name: Test and package the API
+        working-directory: backend
+        run: ./mvnw -B --no-transfer-progress verify
+
+      - name: Lint and build the interface
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build -- --assetsDir static
+
+      - name: Build and smoke-test the runtime images
+        run: |
+          docker compose up -d --build --wait --wait-timeout 240
+          url="http://127.0.0.1:$APP_PORT"
+          curl -fsS "$url/actuator/health" | jq -e '.status == "UP"'
+          curl -fsS "$url/assets" | grep -q 'id="root"'
+          curl -fsS "$url/tickets/1" | grep -q 'id="root"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/api/v1/auth/me")" = 401
+
+      - name: Run all browser workflows at desktop and mobile widths
+        working-directory: frontend
+        run: |
+          test -s ../.env.demo
+          for viewport in desktop mobile; do
+            if [ "$viewport" = mobile ]; then export MOBILE_TEST=1; fi
+            report="$RUNNER_TEMP/$viewport.json"
+            PLAYWRIGHT_JSON_OUTPUT_FILE="$report" npm run test:e2e -- --reporter=list,json
+            jq -e '.stats.expected >= 2 and .stats.skipped == 0 and .stats.unexpected == 0' "$report"
+          done
+
+      - name: Remove the disposable CI stack
+        if: always()
+        run: |
+          if [ -s .env.demo ]; then
+            docker compose down --volumes --remove-orphans
+          fi
