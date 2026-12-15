@@ -63,6 +63,23 @@ Keep both generated files private and together with the database volume. Changin
 
 **Run without sample data.** On a fresh database, replace the demo launcher with `Set-Location backend` followed by `.\mvnw.cmd spring-boot:run`. This profile leaves existing data intact. Use the demo profile for the three-role walkthrough.
 
+## Manage users
+
+Registration always creates an employee. The local demo profile provisions its administrator and technicians when it seeds a fresh database. An address such as `admin@assetops.test` carries no special permissions on a different installation.
+
+On a deployment without demo data, first register an account you control and verify you can sign in. A database operator must independently verify its owner and ID. Run the following in the repository root with psql configured for that deployment after migration V3. Replace both example values.
+
+```sh
+psql -X -v account_id=42 -v account_email=owner@example.test -f ops/first-admin.sql
+```
+
+The script takes a transaction lock and promotes exactly one matching employee only if no administrator exists. A failed match or existing administrator aborts the operation. It leaves passwords unchanged. Keep database credentials and administrator access private.
+
+1. Sign out and sign back in with the administrator account. Open **Users** and search by name or email.
+2. Verify the account ID and ownership before choosing **Promote to technician** and confirming. Public registration does not verify email ownership.
+3. Sign back in as the promoted user to open **Assigned tickets**. The administrator can now select them when assigning a ticket.
+4. To restore employee access, close or reassign any active tickets, then choose **Make employee**. Administrator rows are protected. Existing sessions expire on the next authenticated request after a role change.
+
 ## Review a maintenance request
 
 1. **Employee** — Register, sign out and sign in again. Choose **Find an asset**, search for `AO-1001`, and filter by **Laptop** and **Active**. Open the device and choose **Report issue**. Submit the blank form to see the validation messages. Add a title and description, choose **High**, submit and note the ticket ID.
@@ -105,7 +122,7 @@ A ticket stores its current status for list queries. Updates lock the ticket, ch
 
 ## Database
 
-Flyway creates six application tables from `backend/src/main/resources/db/migration/`. Hibernate validates the mappings on startup. Flyway also maintains its own migration history.
+Flyway creates seven application tables from `backend/src/main/resources/db/migration/`. Hibernate validates the mappings on startup. Flyway also maintains its own migration history.
 
 ### Entity relationship diagram
 
@@ -119,6 +136,16 @@ erDiagram
     users ||--o{ assignments : assigned_by
     tickets ||--o{ ticket_history : records
     users ||--o{ ticket_history : changed_by
+    users ||--o{ user_role_history : target
+    users |o--o{ user_role_history : changed_by
+    user_role_history {
+        bigint id PK
+        bigint user_id FK
+        bigint changed_by FK
+        varchar previous_role
+        varchar new_role
+        timestamptz changed_at
+    }
     users {
         bigint id PK
         varchar name
@@ -174,6 +201,7 @@ erDiagram
 
 ### Constraints and indexes
 
+- Role changes record the previous and new roles, target, administrator and timestamp in one transaction. Only first-admin provisioning can leave the actor empty.
 - Email, category name and asset serial number are unique ignoring case. Foreign keys prevent deletion of referenced equipment or categories.
 - The inventory index supports category and status filters. Ticket indexes support owner, asset and status lookups.
 - The partial unique index on `assignments.ticket_id` applies when `ended_at IS NULL`. Reassignment ends the earlier assignment. Closing a ticket ends its active assignment.
@@ -249,6 +277,8 @@ Successful JSON responses wrap the payload in `data`. Collection responses conta
 | POST /auth/logout | Session | Ends session |
 | GET /auth/me | Signed in | id, name, email, role |
 | PATCH /users/profile | Signed in | name |
+| GET /admin/users | Admin | Search name or email with q. Optional role, page and size (1–100). Returns profiles without password hashes. |
+| PATCH /admin/users/{id}/role | Admin | Send `{"role":"TECHNICIAN"}` or `{"role":"EMPLOYEE"}`. Returns the updated profile. Protected accounts and administrator grants return 403. Unchanged roles or active assignments return 409. |
 | GET /users/technicians | Admin | Search technicians by name |
 | GET /dashboard/stats | Signed in | Role-scoped tickets, assets, daily and recurring counts. Daily counts cover seven UTC days. |
 
@@ -341,9 +371,11 @@ npm.cmd run test:e2e
 Remove-Item Env:MOBILE_TEST
 ```
 
-The browser tests use Chrome. Confirm the employee and handoff scenarios both run at each width. The handoff test skips if `.env.demo` is missing. It checks inventory CRUD, role transitions and the matching PostgreSQL history.
+The browser tests use Chrome. Run all three scenarios at both widths with the demo profile. The directory test covers promotion, session invalidation, technician sign-in and restoration of employee access. The handoff test skips if `.env.demo` is missing. It checks inventory CRUD, role transitions and the matching PostgreSQL history.
 
 ## Screenshots
+
+![Administrator user directory](docs/screenshots/users.png)
 
 | Employee dashboard | Inventory and asset search |
 | --- | --- |
