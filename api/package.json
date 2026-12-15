@@ -1,0 +1,12 @@
+{
+  "name": "assetops-api-reference",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "12.1.0",
+    "swagger-ui-dist": "5.36.0"
+  }
+}
