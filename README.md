@@ -38,7 +38,7 @@ npm.cmd run dev
 
 ### 3. Sign in
 
-**[Open AssetOps in Chrome](http://127.0.0.1:5173/)**. Register a new employee or use the demo accounts below. Their shared password is generated in `.env.demo` in the repository root. Read it privately before sharing your screen.
+**[Open AssetOps in Chrome](http://127.0.0.1:5173/)**. Register a new employee or use the demo accounts below. Their shared password is generated in `.env.demo` in the repository root.
 
 | Role | Demo email | What to check |
 | --- | --- | --- |
